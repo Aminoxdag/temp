@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control My Account | Live Public Feed</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        darkBg: '#0B0F19',
+                        cardBg: '#111827',
+                        borderDark: '#1F2937',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #030712;
+            color: #F3F4F6;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #030712;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1F2937;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #374151;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-gray-800 selection:text-white">
+
+    <!-- Custom Modal Box -->
+    <div id="customModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm hidden px-4">
+        <div class="bg-[#111827] border border-gray-800 rounded-2xl p-6 max-w-sm w-full shadow-2xl transform transition-all">
+            <div class="text-center">
+                <div id="modalIcon" class="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto mb-4 text-xl border border-emerald-500/20">
+                    <i class="fa-solid fa-check"></i>
+                </div>
+                <h3 id="modalTitle" class="text-lg font-bold text-white mb-2">Notification</h3>
+                <p id="modalMessage" class="text-gray-400 text-sm mb-6 leading-relaxed">Message goes here...</p>
+                <button onclick="closeModal()" class="w-full py-2.5 px-4 bg-gray-800 hover:bg-gray-700 text-white font-medium rounded-xl transition-all duration-200 text-sm border border-gray-700">
+                    Got it
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-[#0b0f19]/80 backdrop-blur-md border-b border-gray-800/80 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-gray-800 to-gray-900 border border-gray-700 text-white flex items-center justify-center shadow-lg shadow-black/20">
+                    <i class="fa-solid fa-shield-halved text-lg text-gray-200"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-white tracking-wide">Control My Account</h1>
+                    <p class="text-xs text-gray-400">Live public accounts & connections broadcast feed</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <div class="hidden sm:flex items-center gap-2 px-3.5 py-1.5 bg-emerald-500/10 text-emerald-400 rounded-full text-xs font-medium border border-emerald-500/20">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Live Connected</span>
+                </div>
+                <button onclick="openPostModal()" class="flex items-center gap-2 bg-white text-gray-900 hover:bg-gray-100 px-4 py-2.5 rounded-xl font-semibold text-sm transition-all shadow-md shadow-white/5">
+                    <i class="fa-solid fa-plus text-xs"></i>
+                    <span>New Post</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Search and Filter Bar -->
+        <div class="bg-[#111827] rounded-2xl p-4 border border-gray-800 shadow-xl mb-8 flex flex-col md:flex-row gap-4 items-center justify-between">
+            <div class="relative w-full md:w-96">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-gray-400">
+                    <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                </span>
+                <input type="text" id="searchInput" oninput="filterPosts()" placeholder="Search posts, platforms, titles..." class="w-full pl-10 pr-4 py-2.5 bg-[#0b0f19] border border-gray-800 rounded-xl text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-gray-600 transition-all">
+            </div>
+            <div class="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
+                <button onclick="setFilter('all')" id="filter-all" class="filter-btn px-4 py-2 rounded-xl text-xs font-semibold bg-white text-gray-900 transition-all whitespace-nowrap shadow-sm">All</button>
+                <button onclick="setFilter('AnyDesk')" id="filter-AnyDesk" class="filter-btn px-4 py-2 rounded-xl text-xs font-semibold bg-[#0b0f19] text-gray-400 hover:text-white hover:bg-gray-800 transition-all whitespace-nowrap border border-gray-800">AnyDesk</button>
+                <button onclick="setFilter('Twitter')" id="filter-Twitter" class="filter-btn px-4 py-2 rounded-xl text-xs font-semibold bg-[#0b0f19] text-gray-400 hover:text-white hover:bg-gray-800 transition-all whitespace-nowrap border border-gray-800">Twitter / X</button>
+                <button onclick="setFilter('Telegram')" id="filter-Telegram" class="filter-btn px-4 py-2 rounded-xl text-xs font-semibold bg-[#0b0f19] text-gray-400 hover:text-white hover:bg-gray-800 transition-all whitespace-nowrap border border-gray-800">Telegram</button>
+                <button onclick="setFilter('Other')" id="filter-Other" class="filter-btn px-4 py-2 rounded-xl text-xs font-semibold bg-[#0b0f19] text-gray-400 hover:text-white hover:bg-gray-800 transition-all whitespace-nowrap border border-gray-800">Other</button>
+            </div>
+        </div>
+
+        <!-- Feed Grid -->
+        <div id="postsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Loading State -->
+            <div id="loadingState" class="col-span-full py-20 text-center text-gray-500">
+                <i class="fa-solid fa-circle-notch fa-spin text-3xl mb-3 text-gray-400"></i>
+                <p class="text-sm font-medium">Establishing live connection & fetching posts...</p>
+            </div>
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden col-span-full py-24 text-center">
+            <div class="w-16 h-16 rounded-2xl bg-[#111827] border border-gray-800 text-gray-400 flex items-center justify-center mx-auto mb-4 text-2xl shadow-lg">
+                <i class="fa-regular fa-folder-open"></i>
+            </div>
+            <h3 class="text-base font-bold text-white mb-1">No posts found</h3>
+            <p class="text-gray-400 text-sm max-w-sm mx-auto mb-6">Be the first to broadcast an account or AnyDesk session to the public feed.</p>
+            <button onclick="openPostModal()" class="inline-flex items-center gap-2 bg-white text-gray-900 px-5 py-2.5 rounded-xl font-semibold text-sm hover:bg-gray-100 transition-all shadow-md">
+                <i class="fa-solid fa-plus text-xs"></i>
+                <span>Create First Post</span>
+            </button>
+        </div>
+
+    </main>
+
+    <!-- Create Post Modal -->
+    <div id="postModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm hidden p-4">
+        <div class="bg-[#111827] border border-gray-800 rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden transform transition-all max-h-[90vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-gray-800 flex items-center justify-between bg-[#0b0f19]/50">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-gray-800 border border-gray-700 text-white flex items-center justify-center text-sm shadow-inner">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                    </div>
+                    <h2 class="font-bold text-white text-base">Broadcast New Account or Connection</h2>
+                </div>
+                <button onclick="closePostModal()" class="w-8 h-8 rounded-xl text-gray-400 hover:text-white hover:bg-gray-800 flex items-center justify-center transition-colors">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <form id="postForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-4 overflow-y-auto">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-300 mb-1.5">Select Platform / Service *</label>
+                    <select id="platformSelect" onchange="toggleCustomPlatform()" required class="w-full px-3.5 py-2.5 bg-[#0b0f19] border border-gray-800 rounded-xl text-sm text-gray-200 focus:outline-none focus:border-gray-600 transition-all">
+                        <option value="" disabled selected>Choose platform...</option>
+                        <option value="AnyDesk">AnyDesk (Remote ID)</option>
+                        <option value="Twitter">Twitter / X</option>
+                        <option value="Telegram">Telegram</option>
+                        <option value="Instagram">Instagram</option>
+                        <option value="Facebook">Facebook</option>
+                        <option value="Discord">Discord</option>
+                        <option value="Steam">Steam</option>
+                        <option value="Google">Google / Gmail</option>
+                        <option value="Other">Other Platform</option>
+                    </select>
+                </div>
+
+                <!-- Custom Platform Input -->
+                <div id="customPlatformWrapper" class="hidden">
+                    <label class="block text-xs font-semibold text-gray-300 mb-1.5">Custom Platform Name *</label>
+                    <input type="text" id="customPlatformInput" placeholder="e.g. Zoom, TeamViewer, WhatsApp..." class="w-full px-3.5 py-2.5 bg-[#0b0f19] border border-gray-800 rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-gray-600 transition-all">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-300 mb-1.5">Post Title *</label>
+                    <input type="text" id="postTitle" required placeholder="e.g. Support Account / Active AnyDesk Session" class="w-full px-3.5 py-2.5 bg-[#0b0f19] border border-gray-800 rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-gray-600 transition-all">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-300 mb-1.5">Email / Username / ID *</label>
+                        <input type="text" id="postIdentity" required placeholder="user@example.com or 123 456 789" class="w-full px-3.5 py-2.5 bg-[#0b0f19] border border-gray-800 rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-gray-600 transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-300 mb-1.5">Password / Code *</label>
+                        <div class="relative">
+                            <input type="password" id="postPassword" required placeholder="Password or access PIN" class="w-full px-3.5 py-2.5 pr-10 bg-[#0b0f19] border border-gray-800 rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-gray-600 transition-all">
+                            <button type="button" onclick="togglePasswordVisibility()" class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-white">
+                                <i id="eyeIcon" class="fa-regular fa-eye text-sm"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-300 mb-1.5">Additional Details & Instructions</label>
+                    <textarea id="postDetails" rows="3" placeholder="Write any instructions, active hours, or notes here..." class="w-full px-3.5 py-2.5 bg-[#0b0f19] border border-gray-800 rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-gray-600 transition-all resize-none"></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-3 border-t border-gray-800">
+                    <button type="button" onclick="closePostModal()" class="px-4 py-2.5 rounded-xl border border-gray-800 text-gray-300 text-sm font-medium hover:bg-gray-800 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" id="submitBtn" class="px-6 py-2.5 rounded-xl bg-white hover:bg-gray-100 text-gray-900 text-sm font-bold transition-all shadow-md flex items-center gap-2">
+                        <i class="fa-solid fa-paper-plane text-xs"></i>
+                        <span>Broadcast Live</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-[#0b0f19] border-t border-gray-800/80 py-6 mt-12 text-center text-xs text-gray-500">
+        <p>Control My Account &copy; 2026 - Realtime Public Accounts & Connection Manager</p>
+    </footer>
+
+    <!-- Firebase SDKs and Logic with Your Real Config -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'control-my-account-default';
+        
+        // Your actual Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyBXzu_xUN-Yub397YWc-IwjcYsw19-7BDI",
+            authDomain: "controlmyaccount.firebaseapp.com",
+            projectId: "controlmyaccount",
+            storageBucket: "controlmyaccount.firebasestorage.app",
+            messagingSenderId: "524316707507",
+            appId: "1:524316707507:web:21a8e11a63caa60fa53ec6",
+            measurementId: "G-4QRWJM7Y5L"
+        };
+
+        let db, auth, currentUser = null;
+        let allPosts = [];
+        let currentFilter = 'all';
+
+        // Initialize Firebase
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+
+            const initAuth = async () => {
+                try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (err) {
+                    console.error("Auth fallback error:", err);
+                    await signInAnonymously(auth);
+                }
+            };
+
+            initAuth();
+
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    currentUser = user;
+                    setupRealtimeListener();
+                } else {
+                    signInAnonymously(auth).catch(console.error);
+                }
+            });
+
+        } catch (e) {
+            console.warn("Firebase initialization warning.", e);
+            document.getElementById('loadingState').innerHTML = `<p class="text-rose-400 text-sm">Failed to connect to cloud database. Please check configuration.</p>`;
+        }
+
+        // Setup Firestore Realtime Listener
+        function setupRealtimeListener() {
+            if (!db) return;
+            
+            const postsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'account_posts');
+
+            onSnapshot(postsCollectionRef, (snapshot) => {
+                allPosts = [];
+                snapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    allPosts.push({
+                        id: docSnap.id,
+                        ...data
+                    });
+                });
+
+                // Client-side sort by timestamp descending
+                allPosts.sort((a, b) => {
+                    const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : (a.timestamp || 0);
+                    const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : (b.timestamp || 0);
+                    return timeB - timeA;
+                });
+
+                renderPosts();
+            }, (error) => {
+                console.error("Error fetching live posts:", error);
+                const loadingState = document.getElementById('loadingState');
+                if (loadingState) {
+                    loadingState.innerHTML = `<p class="text-rose-400 text-sm">Database permission error. Please check your Firebase Firestore Rules.</p>`;
+                }
+            });
+        }
+
+        // Render posts to UI
+        window.renderPosts = function() {
+            const container = document.getElementById('postsContainer');
+            const emptyState = document.getElementById('emptyState');
+            const loadingState = document.getElementById('loadingState');
+
+            if (loadingState) loadingState.remove();
+
+            let filtered = allPosts;
+            if (currentFilter !== 'all') {
+                filtered = allPosts.filter(p => p.platform && p.platform.toLowerCase() === currentFilter.toLowerCase());
+            }
+
+            const searchInputEl = document.getElementById('searchInput');
+            const searchQuery = searchInputEl ? searchInputEl.value.trim().toLowerCase() : '';
+            if (searchQuery) {
+                filtered = filtered.filter(p => 
+                    (p.title && p.title.toLowerCase().includes(searchQuery)) ||
+                    (p.platform && p.platform.toLowerCase().includes(searchQuery)) ||
+                    (p.identity && p.identity.toLowerCase().includes(searchQuery)) ||
+                    (p.details && p.details.toLowerCase().includes(searchQuery))
+                );
+            }
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            container.innerHTML = filtered.map(post => {
+                const iconClass = getPlatformIcon(post.platform);
+                const timeStr = formatTimestamp(post.createdAt || post.timestamp);
+                const safeId = post.id;
+
+                return `
+                    <div class="bg-[#111827] rounded-2xl p-5 border border-gray-800 shadow-xl hover:border-gray-700 transition-all flex flex-col justify-between group">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-gray-800 text-gray-300 border border-gray-700">
+                                    <i class="${iconClass}"></i>
+                                    <span>${escapeHtml(post.platform)}</span>
+                                </span>
+                                <span class="text-xs text-gray-500">${timeStr}</span>
+                            </div>
+                            <h3 class="font-bold text-white text-base mb-3 group-hover:text-gray-100 line-clamp-1">${escapeHtml(post.title)}</h3>
+                            
+                            <!-- Credentials Box -->
+                            <div class="bg-[#0b0f19] rounded-xl p-3 border border-gray-800 space-y-2.5 mb-3">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-gray-400 font-medium">ID / Email:</span>
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono font-semibold text-gray-200 select-all">${escapeHtml(post.identity)}</span>
+                                        <button onclick="copyToClipboard('${escapeHtml(post.identity)}', this)" class="text-gray-500 hover:text-white p-1 transition-colors" title="Copy ID">
+                                            <i class="fa-regular fa-copy"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between text-xs pt-2.5 border-t border-gray-800/80">
+                                    <span class="text-gray-400 font-medium">Password:</span>
+                                    <div class="flex items-center gap-2">
+                                        <span id="pwd-${safeId}" class="font-mono font-semibold text-gray-200 select-all tracking-wider" style="-webkit-text-security:disc;">${escapeHtml(post.password)}</span>
+                                        <button onclick="togglePasswordDisplay('${safeId}', this)" class="text-gray-500 hover:text-white p-1 transition-colors" title="Toggle Show">
+                                            <i class="fa-regular fa-eye"></i>
+                                        </button>
+                                        <button onclick="copyToClipboard('${escapeHtml(post.password)}', this)" class="text-gray-500 hover:text-white p-1 transition-colors" title="Copy Password">
+                                            <i class="fa-regular fa-copy"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            ${post.details ? `<p class="text-xs text-gray-400 bg-[#0b0f19]/50 p-3 rounded-xl border border-gray-800/80 mb-3 leading-relaxed">${escapeHtml(post.details)}</p>` : ''}
+                        </div>
+
+                        <div class="pt-3 border-t border-gray-800 flex items-center justify-between text-xs text-gray-500">
+                            <span>Public Broadcast</span>
+                            <span class="flex items-center gap-1.5 text-emerald-400 font-medium">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        // Handle Form Submission
+        window.handleFormSubmit = async function(e) {
+            e.preventDefault();
+            
+            let platform = document.getElementById('platformSelect').value;
+            if (platform === 'Other') {
+                const customVal = document.getElementById('customPlatformInput').value.trim();
+                if (customVal) {
+                    platform = customVal;
+                }
+            }
+
+            const title = document.getElementById('postTitle').value.trim();
+            const identity = document.getElementById('postIdentity').value.trim();
+            const password = document.getElementById('postPassword').value.trim();
+            const details = document.getElementById('postDetails').value.trim();
+
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-xs"></i><span>Broadcasting...</span>`;
+
+            const newPostData = {
+                platform: platform,
+                title: title,
+                identity: identity,
+                password: password,
+                details: details,
+                createdAt: serverTimestamp(),
+                timestamp: Date.now(),
+                userId: currentUser ? currentUser.uid : 'anonymous'
+            };
+
+            try {
+                if (db) {
+                    const postsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'account_posts');
+                    await addDoc(postsCollectionRef, newPostData);
+                } else {
+                    allPosts.unshift({ id: 'local_' + Date.now(), ...newPostData });
+                    renderPosts();
+                }
+
+                closePostModal();
+                document.getElementById('postForm').reset();
+                toggleCustomPlatform();
+                showModal("Success", "Your post has been successfully broadcasted live to the public feed.", "success");
+            } catch (err) {
+                console.error("Error adding post:", err);
+                showModal("Error", "Failed to broadcast post. Please check your Firebase Firestore Rules.", "error");
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane text-xs"></i><span>Broadcast Live</span>`;
+            }
+        };
+
+        // UI Helper Functions
+        window.openPostModal = function() {
+            document.getElementById('postModal').classList.remove('hidden');
+        };
+
+        window.closePostModal = function() {
+            document.getElementById('postModal').classList.add('hidden');
+        };
+
+        window.toggleCustomPlatform = function() {
+            const select = document.getElementById('platformSelect');
+            const wrapper = document.getElementById('customPlatformWrapper');
+            const customInput = document.getElementById('customPlatformInput');
+            if (select.value === 'Other') {
+                wrapper.classList.remove('hidden');
+                customInput.required = true;
+            } else {
+                wrapper.classList.add('hidden');
+                customInput.required = false;
+            }
+        };
+
+        window.setFilter = function(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-gray-900', 'shadow-sm');
+                btn.classList.add('bg-[#0b0f19]', 'text-gray-400', 'border', 'border-gray-800');
+            });
+            const activeBtn = document.getElementById(`filter-${filter}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('bg-[#0b0f19]', 'text-gray-400', 'border', 'border-gray-800');
+                activeBtn.classList.add('bg-white', 'text-gray-900', 'shadow-sm');
+            }
+            renderPosts();
+        };
+
+        window.filterPosts = function() {
+            renderPosts();
+        };
+
+        window.togglePasswordVisibility = function() {
+            const pwdInput = document.getElementById('postPassword');
+            const eyeIcon = document.getElementById('eyeIcon');
+            if (pwdInput.type === 'password') {
+                pwdInput.type = 'text';
+                eyeIcon.classList.remove('fa-eye');
+                eyeIcon.classList.add('fa-eye-slash');
+            } else {
+                pwdInput.type = 'password';
+                eyeIcon.classList.remove('fa-eye-slash');
+                eyeIcon.classList.add('fa-eye');
+            }
+        };
+
+        window.togglePasswordDisplay = function(id, btn) {
+            const el = document.getElementById(`pwd-${id}`);
+            const icon = btn.querySelector('i');
+            if (el.style.webkitTextSecurity === 'disc' || el.style.webkitTextSecurity === '') {
+                el.style.webkitTextSecurity = 'none';
+                icon.classList.remove('fa-eye');
+                icon.classList.add('fa-eye-slash');
+            } else {
+                el.style.webkitTextSecurity = 'disc';
+                icon.classList.remove('fa-eye-slash');
+                icon.classList.add('fa-eye');
+            }
+        };
+
+        window.copyToClipboard = function(text, btn) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            document.body.appendChild(textarea);
+            textarea.focus();
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                const originalIcon = btn.innerHTML;
+                btn.innerHTML = `<i class="fa-solid fa-check text-emerald-400"></i>`;
+                setTimeout(() => {
+                    btn.innerHTML = originalIcon;
+                }, 1500);
+            } catch (err) {
+                console.error('Failed to copy text: ', err);
+            }
+            document.body.removeChild(textarea);
+        };
+
+        window.showModal = function(title, message, type = 'success') {
+            document.getElementById('modalTitle').innerText = title;
+            document.getElementById('modalMessage').innerText = message;
+            const iconEl = document.getElementById('modalIcon');
+            if (type === 'success') {
+                iconEl.className = 'w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto mb-4 text-xl border border-emerald-500/20';
+                iconEl.innerHTML = `<i class="fa-solid fa-check"></i>`;
+            } else {
+                iconEl.className = 'w-12 h-12 rounded-full bg-rose-500/10 text-rose-400 flex items-center justify-center mx-auto mb-4 text-xl border border-rose-500/20';
+                iconEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i>`;
+            }
+            document.getElementById('customModal').classList.remove('hidden');
+        };
+
+        window.closeModal = function() {
+            document.getElementById('customModal').classList.add('hidden');
+        };
+
+        function getPlatformIcon(platform) {
+            const p = platform ? platform.toLowerCase() : '';
+            if (p.includes('anydesk')) return 'fa-solid fa-desktop';
+            if (p.includes('twitter') || p.includes('x')) return 'fa-brands fa-x-twitter';
+            if (p.includes('telegram')) return 'fa-brands fa-telegram';
+            if (p.includes('instagram')) return 'fa-brands fa-instagram';
+            if (p.includes('facebook')) return 'fa-brands fa-facebook';
+            if (p.includes('discord')) return 'fa-brands fa-discord';
+            if (p.includes('steam')) return 'fa-brands fa-steam';
+            if (p.includes('google') || p.includes('gmail')) return 'fa-brands fa-google';
+            return 'fa-solid fa-globe';
+        }
+
+        function formatTimestamp(timestamp) {
+            if (!timestamp) return 'Just now';
+            const date = timestamp.toMillis ? new Date(timestamp.toMillis()) : new Date(timestamp);
+            const now = new Date();
+            const diffSeconds = Math.floor((now - date) / 1000);
+
+            if (diffSeconds < 60) return 'Just now';
+            const diffMinutes = Math.floor(diffSeconds / 60);
+            if (diffMinutes < 60) return `${diffMinutes}m ago`;
+            const diffHours = Math.floor(diffMinutes / 60);
+            if (diffHours < 24) return `${diffHours}h ago`;
+            const diffDays = Math.floor(diffHours / 24);
+            return `${diffDays}d ago`;
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
