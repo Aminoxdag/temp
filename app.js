@@ -439,10 +439,23 @@
   async function openInbox() {
     if (!requireReady() || !myProfile?.is_owner) return;
     openSheet("inboxSheet");
+    // Fetch guests separately instead of an embed: the embed depends on the
+    // foreign-key constraint name, which differs in databases repaired by hand.
     const { data, error } = await db.from("conversations")
-      .select("*,guest:profiles!conversations_guest_id_fkey(display_name,avatar_url,is_blocked)")
+      .select("*")
       .order("last_message_at", { ascending: false }).limit(100);
-    if (error) { $("conversationList").innerHTML = `<p class="muted">تعذر تحميل المحادثات.</p>`; return; }
+    if (error) {
+      console.error(error);
+      $("conversationList").innerHTML = `<p class="muted">تعذر تحميل المحادثات.</p>`;
+      return;
+    }
+    const guestIds = [...new Set((data || []).map((c) => c.guest_id))];
+    if (guestIds.length) {
+      const { data: guests } = await db.from("profiles")
+        .select("id,display_name,avatar_url,is_blocked").in("id", guestIds);
+      const byId = new Map((guests || []).map((g) => [g.id, g]));
+      for (const conversation of data) conversation.guest = byId.get(conversation.guest_id) || null;
+    }
     $("conversationList").innerHTML = data?.length ? "" : `<p class="muted">لا توجد محادثات بعد.</p>`;
     for (const conversation of data || []) {
       const btn = document.createElement("button");
