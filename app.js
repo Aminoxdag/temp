@@ -443,7 +443,7 @@
     // foreign-key constraint name, which differs in databases repaired by hand.
     const { data, error } = await db.from("conversations")
       .select("*")
-      .order("last_message_at", { ascending: false }).limit(100);
+      .order("updated_at", { ascending: false }).limit(100);
     if (error) {
       console.error(error);
       $("conversationList").innerHTML = `<p class="muted">تعذر تحميل المحادثات.</p>`;
@@ -460,7 +460,7 @@
     for (const conversation of data || []) {
       const btn = document.createElement("button");
       btn.className = "conversation";
-      btn.innerHTML = `<b>${esc(conversation.guest?.display_name || guestName(conversation.guest_id))}</b><span>${relTime(conversation.last_message_at)}</span>`;
+      btn.innerHTML = `<b>${esc(conversation.guest?.display_name || guestName(conversation.guest_id))}</b><span>${relTime(conversation.last_message_at || conversation.updated_at || conversation.created_at)}</span>`;
       btn.onclick = () => { closeSheet("inboxSheet"); openChat(conversation, conversation.guest); };
       $("conversationList").appendChild(btn);
     }

@@ -67,6 +67,8 @@ alter table public.profiles add column if not exists last_seen_at timestamptz;
 alter table public.profiles alter column display_name set default 'Guest';
 alter table public.posts add column if not exists thumb_path text;
 alter table public.posts add column if not exists status text not null default 'visible';
+alter table public.conversations add column if not exists last_message_at timestamptz not null default now();
+alter table public.conversations add column if not exists updated_at timestamptz not null default now();
 alter table public.conversations add column if not exists owner_id uuid references public.profiles(id) on delete cascade;
 alter table public.messages add column if not exists conversation_id uuid references public.conversations(id) on delete cascade;
 alter table public.messages add column if not exists sender_id uuid references public.profiles(id) on delete cascade;
