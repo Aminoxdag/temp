@@ -58,6 +58,24 @@ create table if not exists public.reports (
   unique (post_id, reporter_id)
 );
 
+-- Compatibility with databases that already have older versions of these tables
+-- (create table if not exists above does not add columns to existing tables).
+alter table public.profiles add column if not exists username text;
+alter table public.profiles add column if not exists is_online boolean not null default false;
+alter table public.profiles add column if not exists last_seen timestamptz;
+alter table public.profiles add column if not exists last_seen_at timestamptz;
+alter table public.profiles alter column display_name set default 'Guest';
+alter table public.posts add column if not exists thumb_path text;
+alter table public.posts add column if not exists status text not null default 'visible';
+alter table public.conversations add column if not exists owner_id uuid references public.profiles(id) on delete cascade;
+alter table public.messages add column if not exists conversation_id uuid references public.conversations(id) on delete cascade;
+alter table public.messages add column if not exists sender_id uuid references public.profiles(id) on delete cascade;
+alter table public.messages add column if not exists sender_username text;
+alter table public.messages add column if not exists kind text not null default 'text';
+alter table public.messages add column if not exists image_path text;
+alter table public.messages add column if not exists read_at timestamptz;
+alter table public.reports add column if not exists post_id uuid references public.posts(id) on delete cascade;
+
 create index if not exists posts_created_idx on public.posts (created_at desc);
 create index if not exists posts_author_idx on public.posts (author_id);
 create index if not exists conversations_last_idx on public.conversations (last_message_at desc);

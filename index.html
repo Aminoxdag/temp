@@ -26,7 +26,7 @@
     .composer{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);background:#121216}.composer input{flex:1;min-width:0;background:#1c1c22;border:1px solid var(--line);color:var(--text);border-radius:999px;padding:12px 15px}.round{width:50px;height:50px;border-radius:50%;border:0;background:var(--panel2);color:var(--text);font-size:21px;flex:0 0 auto}.round.send{background:var(--accent);color:var(--accent-text);font-weight:900}
     .conversation{width:100%;text-align:right;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:14px;margin:7px 0;display:flex;justify-content:space-between;gap:10px}.conversation span{color:var(--muted)}
     .toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%) translateY(20px);background:#f5f5f7;color:#111;padding:11px 16px;border-radius:999px;font-weight:750;opacity:0;pointer-events:none;transition:.2s;z-index:90;max-width:92vw;text-align:center}.toast.show{opacity:1;transform:translateX(-50%)}
-    .hidden{display:none!important}.muted{color:var(--muted);line-height:1.7}
+    .hidden{display:none!important}.muted{color:var(--muted);line-height:1.7}.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.tabs button{background:#101014;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:11px;font-weight:800}.tabs button.active{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
     @media(max-width:430px){.wrap{padding-inline:9px}.owner{padding:13px}.avatar{width:64px;height:64px}.owner h1{font-size:24px}.actions .btn{font-size:15px;padding:14px 7px}.bottom-nav button{min-width:104px}}
   </style>
 </head>
@@ -38,7 +38,7 @@
         <h1 id="ownerName">Ooi</h1>
         <div class="status"><span class="dot" id="ownerDot"></span><span id="ownerStatus">جارٍ الاتصال…</span></div>
       </div>
-      <button class="small-btn" id="accountBtn" type="button">دخول المالك</button>
+      <button class="small-btn" id="accountBtn" type="button">تسجيل الدخول</button>
     </section>
 
     <div class="setup" id="setupBox">
@@ -86,12 +86,17 @@
 
   <div class="sheet" id="loginSheet" role="dialog" aria-modal="true">
     <div class="sheet-card">
-      <div class="sheet-head"><h2 id="loginTitle">دخول المالك</h2><button class="icon-btn" data-close="loginSheet" type="button">✕</button></div>
+      <div class="sheet-head"><h2 id="loginTitle">تسجيل الدخول</h2><button class="icon-btn" data-close="loginSheet" type="button">✕</button></div>
       <div id="loginForm">
+        <div class="tabs">
+          <button id="loginTab" class="active" type="button">تسجيل الدخول</button>
+          <button id="signupTab" type="button">إنشاء حساب</button>
+        </div>
+        <input class="field hidden" id="nameInput" maxlength="40" autocomplete="name" placeholder="الاسم اللي بيظهر على صورك">
         <input class="field" id="emailInput" type="email" autocomplete="email" placeholder="الإيميل">
         <input class="field" id="passwordInput" type="password" autocomplete="current-password" placeholder="كلمة المرور">
-        <button class="btn primary" id="loginBtn" type="button" style="width:100%">دخول</button>
-        <p class="muted">الزوار ما يحتاجون حسابًا؛ الدخول هنا لصاحب الموقع فقط.</p>
+        <button class="btn primary" id="loginBtn" type="button" style="width:100%">تسجيل الدخول</button>
+        <p class="muted" id="authNote">أي شخص يقدر يسوي حساب. وتقدر تكمل كـ Guest بدون حساب.</p>
       </div>
       <div id="ownerSettings" class="hidden">
         <input class="field" id="displayNameInput" maxlength="40" placeholder="الاسم الظاهر">

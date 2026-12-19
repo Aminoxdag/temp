@@ -15,6 +15,7 @@
   let presenceChannel = null;
   let heartbeat = null;
   let selectedPublicFile = null;
+  let authMode = "login";
   const signedUrlCache = new Map();
 
   const toast = (text) => {
@@ -69,14 +70,32 @@
     }
   }
 
+  const isPermanent = () => Boolean(me && !me.is_anonymous);
+
   function renderAccount() {
     const isOwner = Boolean(myProfile?.is_owner);
-    $("accountBtn").textContent = isOwner ? "حسابي" : "دخول المالك";
+    const permanent = isPermanent();
+    $("accountBtn").textContent = permanent ? (myProfile?.display_name || "حسابي") : "تسجيل الدخول";
     $("inboxBtn").classList.toggle("hidden", !isOwner);
-    $("loginForm").classList.toggle("hidden", isOwner);
-    $("ownerSettings").classList.toggle("hidden", !isOwner);
-    $("loginTitle").textContent = isOwner ? "حساب المالك" : "دخول المالك";
-    if (isOwner) $("displayNameInput").value = myProfile.display_name || "";
+    $("loginForm").classList.toggle("hidden", permanent);
+    $("ownerSettings").classList.toggle("hidden", !permanent);
+    $("loginTitle").textContent = permanent
+      ? (isOwner ? "حسابك • صاحب الموقع" : "حسابك")
+      : (authMode === "signup" ? "إنشاء حساب" : "تسجيل الدخول");
+    if (permanent) $("displayNameInput").value = myProfile?.display_name || "";
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    $("loginTab").classList.toggle("active", mode === "login");
+    $("signupTab").classList.toggle("active", mode === "signup");
+    $("nameInput").classList.toggle("hidden", mode !== "signup");
+    $("passwordInput").autocomplete = mode === "signup" ? "new-password" : "current-password";
+    $("loginBtn").textContent = mode === "signup" ? "إنشاء الحساب" : "تسجيل الدخول";
+    $("authNote").textContent = mode === "signup"
+      ? "اسمك بيظهر على صورك بدل Guest. وتقدر تكمل كـ Guest بدون حساب."
+      : "أي شخص يقدر يسوي حساب. وتقدر تكمل كـ Guest بدون حساب.";
+    renderAccount();
   }
 
   function postCard(post) {
@@ -129,11 +148,16 @@
   async function ensureProfile() {
     if (!me) return;
     let { data } = await db.from("profiles").select("*").eq("id", me.id).maybeSingle();
+    const metaName = me.user_metadata?.display_name?.trim();
     if (!data) {
-      const insert = { id: me.id, display_name: guestName(me.id) };
+      const insert = { id: me.id, display_name: metaName || guestName(me.id) };
       const result = await db.from("profiles").insert(insert).select("*").single();
       if (result.error) console.error(result.error);
       data = result.data || insert;
+    } else if (metaName && (!data.display_name || data.display_name === "Guest" || data.display_name.startsWith("Guest #"))) {
+      const result = await db.from("profiles").update({ display_name: metaName })
+        .eq("id", me.id).select("*").single();
+      if (!result.error && result.data) data = result.data;
     }
     myProfile = data;
     renderAccount();
@@ -526,18 +550,52 @@
     if (!configured) return toast("باقي ربط Supabase أولًا");
     openSheet("loginSheet");
   };
+  $("loginTab").onclick = () => setAuthMode("login");
+  $("signupTab").onclick = () => setAuthMode("signup");
   $("loginBtn").onclick = async () => {
     const email = $("emailInput").value.trim();
     const password = $("passwordInput").value;
-    const { data, error } = await db.auth.signInWithPassword({ email, password });
-    if (error) return toast("بيانات الدخول غير صحيحة");
-    me = data.user;
-    await ensureProfile();
-    await loadOwner();
-    renderAccount();
-    if (!myProfile?.is_owner) toast("هذا الحساب ليس حساب المالك");
-    else { toast("مرحبًا، دخلت كمالك الموقع"); closeSheet("loginSheet"); }
-    loadFeed();
+    if (!email || !password) return toast("اكتب الإيميل وكلمة المرور");
+    $("loginBtn").disabled = true;
+    try {
+      if (authMode === "signup") {
+        const name = $("nameInput").value.trim();
+        if (!name) return toast("اكتب الاسم اللي بيظهر على صورك");
+        if (password.length < 6) return toast("كلمة المرور 6 أحرف على الأقل");
+        let converted = false;
+        // Try converting the current Guest identity so its posts/chat stay theirs.
+        if (me?.is_anonymous) {
+          const upd = await db.auth.updateUser({ email, password, data: { display_name: name } });
+          if (!upd.error && upd.data.user && !upd.data.user.is_anonymous) {
+            me = upd.data.user;
+            converted = true;
+          }
+        }
+        if (!converted) {
+          const { data, error } = await db.auth.signUp({
+            email, password,
+            options: { data: { display_name: name }, emailRedirectTo: location.origin + location.pathname }
+          });
+          if (error) return toast(error.message || "تعذر إنشاء الحساب");
+          if (!data.session) return toast("تم إنشاء الحساب، أكّد إيميلك من الرسالة اللي وصلتك ثم سجّل دخولك");
+          me = data.user;
+        }
+      } else {
+        const { data, error } = await db.auth.signInWithPassword({ email, password });
+        if (error) return toast("بيانات الدخول غير صحيحة");
+        me = data.user;
+      }
+      await ensureProfile();
+      await loadOwner();
+      renderAccount();
+      closeSheet("loginSheet");
+      toast(myProfile?.is_owner
+        ? "مرحبًا، أنت متصل الآن كصاحب الموقع"
+        : `مرحبًا ${myProfile?.display_name || ""}`);
+      loadFeed();
+    } finally {
+      $("loginBtn").disabled = false;
+    }
   };
   $("logoutBtn").onclick = async () => {
     await touchLastSeen();
@@ -550,7 +608,7 @@
     const { data, error } = await db.from("profiles")
       .update({ display_name: displayName }).eq("id", me.id).select("*").single();
     if (error) return toast("تعذر حفظ الاسم");
-    myProfile = data; owner = data; renderOwner(); toast("حُفظ الاسم");
+    myProfile = data; if (data.is_owner) { owner = data; renderOwner(); } renderAccount(); loadFeed(); toast("حُفظ الاسم");
   };
   $("avatarBtn").onclick = () => $("avatarFile").click();
   $("avatarFile").onchange = async (event) => {
@@ -565,10 +623,11 @@
       result = await db.from("profiles").update({ avatar_url: publicUrl(path) })
         .eq("id", me.id).select("*").single();
       if (result.error) throw result.error;
-      myProfile = result.data; owner = result.data; renderOwner(); toast("تغيّرت صورتك");
+      myProfile = result.data; if (result.data.is_owner) { owner = result.data; renderOwner(); } toast("تغيّرت صورتك");
     } catch (error) { toast(error.message || "تعذر تغيير الصورة"); }
   };
 
+  setAuthMode("login");
   initAuth().catch((error) => {
     console.error(error);
     toast("حدث خطأ أثناء الاتصال");
