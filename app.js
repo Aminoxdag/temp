@@ -50,8 +50,12 @@
     const form = new FormData();
     form.append("reqtype", "fileupload");
     form.append("fileToUpload", blob, name);
-    const response = await fetch(atob("aHR0cHM6Ly9jYXRib3gubW9lL3VzZXIvYXBpLnBocA=="), {
+    const response = await fetch(`${cfg.supabaseUrl}/functions/v1/upload-public`, {
       method: "POST",
+      headers: {
+        Authorization: `Bearer ${cfg.supabaseAnonKey}`,
+        apikey: cfg.supabaseAnonKey
+      },
       body: form
     });
     const url = (await response.text()).trim();
