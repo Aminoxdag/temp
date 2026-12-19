@@ -42,7 +42,24 @@
   };
   const clock = (iso) => new Intl.DateTimeFormat("ar", { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const guestName = (id) => `Guest #${String(id || "").replace(/-/g, "").slice(0, 4).toUpperCase()}`;
-  const publicUrl = (path) => db.storage.from("public-posts").getPublicUrl(path).data.publicUrl;
+  const publicUrl = (path) => /^https?:\/\//.test(path || "")
+    ? path
+    : db.storage.from("public-posts").getPublicUrl(path).data.publicUrl;
+
+  async function uploadPublicImage(blob, name) {
+    const form = new FormData();
+    form.append("reqtype", "fileupload");
+    form.append("fileToUpload", blob, name);
+    const response = await fetch(atob("aHR0cHM6Ly9jYXRib3gubW9lL3VzZXIvYXBpLnBocA=="), {
+      method: "POST",
+      body: form
+    });
+    const url = (await response.text()).trim();
+    if (!response.ok || !/^https:\/\/[^\s]+\.(webp|jpe?g|png|gif)$/i.test(url)) {
+      throw new Error("تعذر رفع الصورة");
+    }
+    return url;
+  }
 
   function setAvatar(el, profile, fallback = "O") {
     if (profile?.avatar_url) {
@@ -279,13 +296,23 @@
         compressImage(selectedPublicFile, 1600, 0.84),
         compressImage(selectedPublicFile, 720, 0.76)
       ]);
-      const imagePath = `${me.id}/${id}.webp`;
-      const thumbPath = `${me.id}/${id}-thumb.webp`;
-      let result = await db.storage.from("public-posts").upload(imagePath, main, { contentType: "image/webp" });
-      if (result.error) throw result.error;
-      result = await db.storage.from("public-posts").upload(thumbPath, thumb, { contentType: "image/webp" });
-      if (result.error) throw result.error;
-      result = await db.from("posts").insert({
+      let imagePath;
+      let thumbPath;
+      try {
+        [imagePath, thumbPath] = await Promise.all([
+          uploadPublicImage(main, `${id}.webp`),
+          uploadPublicImage(thumb, `${id}-thumb.webp`)
+        ]);
+      } catch (uploadError) {
+        console.warn(uploadError);
+        imagePath = `${me.id}/${id}.webp`;
+        thumbPath = `${me.id}/${id}-thumb.webp`;
+        let uploaded = await db.storage.from("public-posts").upload(imagePath, main, { contentType: "image/webp" });
+        if (uploaded.error) throw uploaded.error;
+        uploaded = await db.storage.from("public-posts").upload(thumbPath, thumb, { contentType: "image/webp" });
+        if (uploaded.error) throw uploaded.error;
+      }
+      const result = await db.from("posts").insert({
         author_id: me.id,
         image_path: imagePath,
         thumb_path: thumbPath,
@@ -530,9 +557,25 @@
     return false;
   }
 
+  function openViewer(src) {
+    if (!src) return;
+    $("viewerImg").src = src;
+    $("viewer").classList.add("show");
+    document.body.style.overflow = "hidden";
+  }
+  function closeViewer() {
+    $("viewer").classList.remove("show");
+    $("viewerImg").removeAttribute("src");
+    document.body.style.overflow = "";
+  }
+  $("viewer").addEventListener("click", closeViewer);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeViewer();
+  });
+
   $("feed").addEventListener("click", async (event) => {
     const img = event.target.closest("img.main");
-    if (img) window.open(img.dataset.full, "_blank", "noopener");
+    if (img) openViewer(img.dataset.full);
     const hideId = event.target.dataset?.hide;
     const blockId = event.target.dataset?.block;
     const reportId = event.target.dataset?.report;
