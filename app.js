@@ -481,6 +481,18 @@
     else loadMessages();
   };
 
+  // Two-tap confirmation inside the page (native confirm dialogs are unreliable
+  // in some mobile/automation browsers): first tap arms the button, second runs it.
+  function armConfirm(btn, label) {
+    if (!btn) return true;
+    if (btn.dataset.armed === "1") { delete btn.dataset.armed; return true; }
+    const original = btn.textContent;
+    btn.dataset.armed = "1";
+    btn.textContent = label;
+    setTimeout(() => { if (btn.dataset.armed === "1") { delete btn.dataset.armed; btn.textContent = original; } }, 5000);
+    return false;
+  }
+
   $("feed").addEventListener("click", async (event) => {
     const img = event.target.closest("img.main");
     if (img) window.open(img.dataset.full, "_blank", "noopener");
@@ -493,7 +505,7 @@
       toast(error ? "تعذر الإخفاء" : "أُخفيت الصورة");
       loadFeed();
     }
-    if (blockId && confirm("حظر هذا الناشر وإخفاء صوره؟")) {
+    if (blockId && armConfirm(event.target, "اضغط مرة ثانية للحظر")) {
       await db.from("profiles").update({ is_blocked: true }).eq("id", blockId);
       await db.from("posts").update({ status: "hidden" }).eq("author_id", blockId);
       toast("تم حظر الناشر");
@@ -503,7 +515,7 @@
       const { error } = await db.from("reports").insert({ post_id: reportId, reporter_id: me.id });
       toast(error ? "تعذر إرسال البلاغ" : "وصل البلاغ لصاحب الموقع");
     }
-    if (deleteId && confirm("حذف صورتك؟")) {
+    if (deleteId && armConfirm(event.target, "اضغط مرة ثانية للحذف")) {
       const { error } = await db.from("posts").delete().eq("id", deleteId);
       toast(error ? "تعذر الحذف" : "حُذفت الصورة");
       loadFeed();
