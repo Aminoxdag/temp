@@ -1,0 +1,565 @@
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const cfg = window.APP_CONFIG || {};
+  const configured = Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase);
+  const db = configured ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+
+  let me = null;
+  let myProfile = null;
+  let owner = null;
+  let ownerOnline = false;
+  let posts = [];
+  let currentConversation = null;
+  let chatChannel = null;
+  let presenceChannel = null;
+  let heartbeat = null;
+  let selectedPublicFile = null;
+  const signedUrlCache = new Map();
+
+  const toast = (text) => {
+    const el = $("toast");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => el.classList.remove("show"), 3200);
+  };
+  const esc = (value = "") => String(value).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+  const relTime = (iso) => {
+    if (!iso) return "";
+    const diff = Date.now() - new Date(iso).getTime();
+    const minutes = Math.round(diff / 60000);
+    if (minutes < 1) return "الآن";
+    if (minutes < 60) return `قبل ${minutes} دقيقة`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `قبل ${hours} ساعة`;
+    const days = Math.round(hours / 24);
+    if (days < 30) return `قبل ${days} يوم`;
+    return new Intl.DateTimeFormat("ar", { dateStyle: "medium" }).format(new Date(iso));
+  };
+  const clock = (iso) => new Intl.DateTimeFormat("ar", { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  const guestName = (id) => `Guest #${String(id || "").replace(/-/g, "").slice(0, 4).toUpperCase()}`;
+  const publicUrl = (path) => db.storage.from("public-posts").getPublicUrl(path).data.publicUrl;
+
+  function setAvatar(el, profile, fallback = "O") {
+    if (profile?.avatar_url) {
+      el.innerHTML = `<img src="${esc(profile.avatar_url)}" alt="">`;
+    } else {
+      el.textContent = (profile?.display_name || fallback).trim().slice(0, 1).toUpperCase() || fallback;
+    }
+  }
+
+  function renderOwner() {
+    if (owner) {
+      $("ownerName").textContent = owner.display_name || "Ooi";
+      setAvatar($("ownerAvatar"), owner, "O");
+    }
+    $("ownerDot").classList.toggle("online", ownerOnline);
+    $("ownerStatus").textContent = ownerOnline
+      ? "متصل الآن"
+      : owner?.last_seen
+        ? `آخر ظهور ${relTime(owner.last_seen)}`
+        : configured ? "غير متصل" : "بانتظار ربط Supabase";
+    if (!currentConversation || !myProfile?.is_owner) {
+      $("chatName").textContent = owner?.display_name || "Ooi";
+      $("chatStatus").textContent = ownerOnline ? "متصل الآن" : owner?.last_seen ? `آخر ظهور ${relTime(owner.last_seen)}` : "محادثة خاصة";
+      setAvatar($("chatAvatar"), owner, "O");
+    }
+  }
+
+  function renderAccount() {
+    const isOwner = Boolean(myProfile?.is_owner);
+    $("accountBtn").textContent = isOwner ? "حسابي" : "دخول المالك";
+    $("inboxBtn").classList.toggle("hidden", !isOwner);
+    $("loginForm").classList.toggle("hidden", isOwner);
+    $("ownerSettings").classList.toggle("hidden", !isOwner);
+    $("loginTitle").textContent = isOwner ? "حساب المالك" : "دخول المالك";
+    if (isOwner) $("displayNameInput").value = myProfile.display_name || "";
+  }
+
+  function postCard(post) {
+    const author = post.author || {};
+    const name = author.display_name || guestName(post.author_id);
+    const mine = me && post.author_id === me.id;
+    const canModerate = myProfile?.is_owner;
+    return `<article class="post" data-post="${post.id}">
+      <img class="main" loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة منشورة">
+      <div class="post-meta">
+        <div class="who"><b>${esc(name)}${author.is_owner ? " • صاحب الموقع" : ""}</b><span>${relTime(post.created_at)}</span></div>
+        ${canModerate ? `<button class="icon-btn" data-hide="${post.id}" title="إخفاء">🙈</button><button class="icon-btn" data-block="${post.author_id}" title="حظر الناشر">⛔</button>` : ""}
+        ${mine && !canModerate ? `<button class="icon-btn" data-delete-mine="${post.id}" title="حذف صورتي">🗑</button>` : ""}
+        ${!mine ? `<button class="icon-btn" data-report="${post.id}" title="إبلاغ">⚑</button>` : ""}
+      </div>
+      ${post.caption ? `<div class="caption">${esc(post.caption)}</div>` : ""}
+    </article>`;
+  }
+
+  function renderFeed() {
+    $("feed").innerHTML = posts.length
+      ? posts.map(postCard).join("")
+      : `<div class="empty">${configured ? "لا توجد صور بعد.<br>كن أول من ينشر صورة." : "الواجهة جاهزة.<br>بعد ربط Supabase بتظهر هنا الصور العامة فورًا."}</div>`;
+  }
+
+  async function loadOwner() {
+    if (!db) return renderOwner();
+    const { data } = await db.from("profiles").select("*").eq("is_owner", true).limit(1).maybeSingle();
+    owner = data || null;
+    renderOwner();
+  }
+
+  async function loadFeed() {
+    if (!db) return renderFeed();
+    const { data, error } = await db
+      .from("posts")
+      .select("*,author:profiles!posts_author_id_fkey(display_name,avatar_url,is_owner)")
+      .eq("status", "visible")
+      .order("created_at", { ascending: false })
+      .limit(30);
+    if (error) {
+      console.error(error);
+      $("feed").innerHTML = `<div class="empty">تعذر تحميل الصور حاليًا.</div>`;
+      return;
+    }
+    posts = data || [];
+    renderFeed();
+  }
+
+  async function ensureProfile() {
+    if (!me) return;
+    let { data } = await db.from("profiles").select("*").eq("id", me.id).maybeSingle();
+    if (!data) {
+      const insert = { id: me.id, display_name: guestName(me.id) };
+      const result = await db.from("profiles").insert(insert).select("*").single();
+      if (result.error) console.error(result.error);
+      data = result.data || insert;
+    }
+    myProfile = data;
+    renderAccount();
+    if (myProfile?.is_owner) {
+      owner = myProfile;
+      renderOwner();
+      startOwnerPresence();
+      refreshInboxBadge();
+    } else {
+      $("myChatBtn").classList.remove("hidden");
+    }
+  }
+
+  async function initAuth() {
+    if (!db) {
+      $("setupBox").classList.add("show");
+      renderOwner();
+      renderFeed();
+      return;
+    }
+    let { data: { session } } = await db.auth.getSession();
+    if (!session) {
+      const result = await db.auth.signInAnonymously();
+      if (result.error) {
+        toast("فعّل Anonymous sign-ins في Supabase أولًا");
+        console.error(result.error);
+      }
+      session = result.data.session;
+    }
+    me = session?.user || null;
+    await Promise.all([loadOwner(), loadFeed()]);
+    await ensureProfile();
+    subscribeRealtime();
+    subscribePresence();
+  }
+
+  function subscribeRealtime() {
+    db.channel("public-feed")
+      .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, async () => loadFeed())
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles" }, async (payload) => {
+        if (payload.new.is_owner) { owner = payload.new; renderOwner(); }
+      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, async (payload) => {
+        if (myProfile?.is_owner && payload.new.sender_id !== me.id) {
+          refreshInboxBadge();
+          if (!currentConversation) toast("وصلك رسالة خاصة جديدة");
+        }
+      })
+      .subscribe();
+  }
+
+  function subscribePresence() {
+    presenceChannel = db.channel("owner-presence");
+    presenceChannel
+      .on("presence", { event: "sync" }, () => {
+        const state = presenceChannel.presenceState();
+        ownerOnline = Object.values(state).flat().some((item) => item.role === "owner");
+        renderOwner();
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED" && myProfile?.is_owner) {
+          await presenceChannel.track({ role: "owner", online_at: new Date().toISOString() });
+        }
+      });
+  }
+
+  async function touchLastSeen() {
+    if (!db || !myProfile?.is_owner) return;
+    const now = new Date().toISOString();
+    owner = { ...owner, last_seen: now };
+    await db.from("profiles").update({ last_seen: now }).eq("id", me.id);
+  }
+
+  function startOwnerPresence() {
+    if (!presenceChannel) subscribePresence();
+    else presenceChannel.track({ role: "owner", online_at: new Date().toISOString() }).catch(() => {});
+    touchLastSeen();
+    clearInterval(heartbeat);
+    heartbeat = setInterval(touchLastSeen, 30000);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") touchLastSeen();
+  });
+  window.addEventListener("pagehide", () => { touchLastSeen(); });
+
+  async function compressImage(file, maxSide, quality = 0.82) {
+    if (!file.type.startsWith("image/")) throw new Error("اختر ملف صورة");
+    if (file.size > 20 * 1024 * 1024) throw new Error("الصورة أكبر من 20MB");
+    let bitmap;
+    try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch { bitmap = await createImageBitmap(file); }
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+    if (!blob) throw new Error("تعذر تجهيز الصورة");
+    return blob;
+  }
+
+  function requireReady() {
+    if (!configured) { toast("باقي ربط Supabase أولًا"); return false; }
+    if (!me) { toast("جارٍ تجهيز حساب Guest… جرّب بعد لحظة"); return false; }
+    if (myProfile?.is_blocked) { toast("هذا الحساب محظور من النشر والمراسلة"); return false; }
+    return true;
+  }
+
+  async function publishPublic() {
+    if (!selectedPublicFile || !requireReady()) return;
+    const btn = $("confirmPublish");
+    btn.disabled = true;
+    btn.textContent = "جارٍ النشر…";
+    try {
+      const id = crypto.randomUUID();
+      const [main, thumb] = await Promise.all([
+        compressImage(selectedPublicFile, 1600, 0.84),
+        compressImage(selectedPublicFile, 720, 0.76)
+      ]);
+      const imagePath = `${me.id}/${id}.webp`;
+      const thumbPath = `${me.id}/${id}-thumb.webp`;
+      let result = await db.storage.from("public-posts").upload(imagePath, main, { contentType: "image/webp" });
+      if (result.error) throw result.error;
+      result = await db.storage.from("public-posts").upload(thumbPath, thumb, { contentType: "image/webp" });
+      if (result.error) throw result.error;
+      result = await db.from("posts").insert({
+        author_id: me.id,
+        image_path: imagePath,
+        thumb_path: thumbPath,
+        caption: $("captionInput").value.trim() || null
+      });
+      if (result.error) throw result.error;
+      closeSheet("publishSheet");
+      $("captionInput").value = "";
+      selectedPublicFile = null;
+      toast("نُشرت الصورة للجميع");
+      await loadFeed();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      console.error(error);
+      toast(error.message || "تعذر نشر الصورة");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "نشر الآن";
+    }
+  }
+
+  async function ensureConversation() {
+    if (!requireReady()) return null;
+    if (myProfile?.is_owner) { openInbox(); return null; }
+    if (!owner) { await loadOwner(); }
+    if (!owner) { toast("حساب المالك غير مضبوط بعد"); return null; }
+    let { data } = await db.from("conversations")
+      .select("*").eq("guest_id", me.id).eq("owner_id", owner.id).maybeSingle();
+    if (!data) {
+      const result = await db.from("conversations")
+        .insert({ guest_id: me.id, owner_id: owner.id }).select("*").single();
+      if (result.error) throw result.error;
+      data = result.data;
+    }
+    return data;
+  }
+
+  async function sendPrivateImage(file) {
+    try {
+      const conversation = await ensureConversation();
+      if (!conversation) return;
+      openChat(conversation);
+      toast("جارٍ إرسال الصورة الخاصة…");
+      const blob = await compressImage(file, 1920, 0.86);
+      const path = `${conversation.id}/${me.id}/${crypto.randomUUID()}.webp`;
+      let result = await db.storage.from("private-chat").upload(path, blob, { contentType: "image/webp" });
+      if (result.error) throw result.error;
+      result = await db.from("messages").insert({
+        conversation_id: conversation.id,
+        sender_id: me.id,
+        kind: "image",
+        image_path: path
+      });
+      if (result.error) throw result.error;
+      toast("أُرسلت الصورة الخاصة");
+      await loadMessages();
+    } catch (error) {
+      console.error(error);
+      toast(error.message || "تعذر إرسال الصورة");
+    }
+  }
+
+  async function signedUrl(path) {
+    if (signedUrlCache.has(path)) return signedUrlCache.get(path);
+    const { data, error } = await db.storage.from("private-chat").createSignedUrl(path, 3600);
+    if (error) throw error;
+    signedUrlCache.set(path, data.signedUrl);
+    return data.signedUrl;
+  }
+
+  async function renderMessages(messages) {
+    const box = $("messages");
+    box.innerHTML = messages.length ? "" : `<div class="empty">ابدأ المحادثة برسالة أو صورة خاصة.</div>`;
+    for (const message of messages) {
+      const div = document.createElement("div");
+      div.className = `msg${message.sender_id === me.id ? " me" : ""}`;
+      if (message.kind === "image" && message.image_path) {
+        const img = document.createElement("img");
+        img.alt = "صورة خاصة";
+        img.loading = "lazy";
+        signedUrl(message.image_path).then((url) => { img.src = url; }).catch(() => { img.alt = "تعذر تحميل الصورة"; });
+        div.appendChild(img);
+      } else {
+        div.append(document.createTextNode(message.body || ""));
+      }
+      const time = document.createElement("time");
+      time.textContent = `${clock(message.created_at)}${message.sender_id === me.id && message.read_at ? " • تمت القراءة" : ""}`;
+      div.appendChild(time);
+      box.appendChild(div);
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function loadMessages() {
+    if (!currentConversation) return;
+    const { data, error } = await db.from("messages")
+      .select("*").eq("conversation_id", currentConversation.id)
+      .order("created_at", { ascending: true }).limit(300);
+    if (error) { console.error(error); toast("تعذر تحميل المحادثة"); return; }
+    await renderMessages(data || []);
+    await db.from("messages").update({ read_at: new Date().toISOString() })
+      .eq("conversation_id", currentConversation.id).neq("sender_id", me.id).is("read_at", null);
+    refreshInboxBadge();
+  }
+
+  function openChat(conversation, guestProfile = null) {
+    currentConversation = conversation;
+    if (myProfile?.is_owner) {
+      $("chatName").textContent = guestProfile?.display_name || guestName(conversation.guest_id);
+      $("chatStatus").textContent = "محادثة خاصة";
+      setAvatar($("chatAvatar"), guestProfile, "G");
+    } else {
+      renderOwner();
+    }
+    $("chatView").classList.add("show");
+    document.body.style.overflow = "hidden";
+    if (chatChannel) db.removeChannel(chatChannel);
+    chatChannel = db.channel(`chat-${conversation.id}`)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "messages",
+        filter: `conversation_id=eq.${conversation.id}`
+      }, loadMessages)
+      .subscribe();
+    loadMessages();
+  }
+
+  function closeChat() {
+    $("chatView").classList.remove("show");
+    document.body.style.overflow = "";
+    currentConversation = null;
+    if (chatChannel) db.removeChannel(chatChannel);
+    chatChannel = null;
+  }
+
+  async function openMyChat() {
+    try {
+      const conversation = await ensureConversation();
+      if (conversation) openChat(conversation);
+    } catch (error) { toast(error.message || "تعذر فتح المحادثة"); }
+  }
+
+  async function refreshInboxBadge() {
+    if (!db || !myProfile?.is_owner) return;
+    const { count } = await db.from("messages")
+      .select("id", { count: "exact", head: true })
+      .neq("sender_id", me.id).is("read_at", null);
+    $("inboxBadge").textContent = count || 0;
+    $("inboxBadge").classList.toggle("hidden", !count);
+  }
+
+  async function openInbox() {
+    if (!requireReady() || !myProfile?.is_owner) return;
+    openSheet("inboxSheet");
+    const { data, error } = await db.from("conversations")
+      .select("*,guest:profiles!conversations_guest_id_fkey(display_name,avatar_url,is_blocked)")
+      .order("last_message_at", { ascending: false }).limit(100);
+    if (error) { $("conversationList").innerHTML = `<p class="muted">تعذر تحميل المحادثات.</p>`; return; }
+    $("conversationList").innerHTML = data?.length ? "" : `<p class="muted">لا توجد محادثات بعد.</p>`;
+    for (const conversation of data || []) {
+      const btn = document.createElement("button");
+      btn.className = "conversation";
+      btn.innerHTML = `<b>${esc(conversation.guest?.display_name || guestName(conversation.guest_id))}</b><span>${relTime(conversation.last_message_at)}</span>`;
+      btn.onclick = () => { closeSheet("inboxSheet"); openChat(conversation, conversation.guest); };
+      $("conversationList").appendChild(btn);
+    }
+  }
+
+  function openSheet(id) { $(id).classList.add("show"); }
+  function closeSheet(id) { $(id).classList.remove("show"); }
+  document.querySelectorAll("[data-close]").forEach((btn) => btn.onclick = () => closeSheet(btn.dataset.close));
+  document.querySelectorAll(".sheet").forEach((sheet) => sheet.addEventListener("click", (event) => {
+    if (event.target === sheet) sheet.classList.remove("show");
+  }));
+
+  const choosePublic = () => { if (requireReady()) $("publicFile").click(); };
+  const choosePrivate = () => {
+    if (!requireReady()) return;
+    if (myProfile?.is_owner) return openInbox();
+    $("privateFile").click();
+  };
+  $("publicBtn").onclick = choosePublic;
+  $("publicBtn2").onclick = choosePublic;
+  $("privateBtn").onclick = choosePrivate;
+  $("privateBtn2").onclick = choosePrivate;
+  $("publicFile").onchange = (event) => {
+    selectedPublicFile = event.target.files[0] || null;
+    event.target.value = "";
+    if (!selectedPublicFile) return;
+    $("publishPreview").src = URL.createObjectURL(selectedPublicFile);
+    $("publishPreview").classList.add("show");
+    openSheet("publishSheet");
+  };
+  $("privateFile").onchange = (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (file) sendPrivateImage(file);
+  };
+  $("confirmPublish").onclick = publishPublic;
+  $("myChatBtn").onclick = openMyChat;
+  $("inboxBtn").onclick = openInbox;
+  $("closeChat").onclick = closeChat;
+  $("chatImageBtn").onclick = () => $("chatFile").click();
+  $("chatFile").onchange = (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (file) sendPrivateImage(file);
+  };
+  $("composer").onsubmit = async (event) => {
+    event.preventDefault();
+    const body = $("messageInput").value.trim();
+    if (!body || !currentConversation) return;
+    $("messageInput").value = "";
+    const { error } = await db.from("messages").insert({
+      conversation_id: currentConversation.id, sender_id: me.id, kind: "text", body
+    });
+    if (error) { toast(error.message || "تعذر الإرسال"); $("messageInput").value = body; }
+    else loadMessages();
+  };
+
+  $("feed").addEventListener("click", async (event) => {
+    const img = event.target.closest("img.main");
+    if (img) window.open(img.dataset.full, "_blank", "noopener");
+    const hideId = event.target.dataset?.hide;
+    const blockId = event.target.dataset?.block;
+    const reportId = event.target.dataset?.report;
+    const deleteId = event.target.dataset?.deleteMine;
+    if (hideId) {
+      const { error } = await db.from("posts").update({ status: "hidden" }).eq("id", hideId);
+      toast(error ? "تعذر الإخفاء" : "أُخفيت الصورة");
+      loadFeed();
+    }
+    if (blockId && confirm("حظر هذا الناشر وإخفاء صوره؟")) {
+      await db.from("profiles").update({ is_blocked: true }).eq("id", blockId);
+      await db.from("posts").update({ status: "hidden" }).eq("author_id", blockId);
+      toast("تم حظر الناشر");
+      loadFeed();
+    }
+    if (reportId) {
+      const { error } = await db.from("reports").insert({ post_id: reportId, reporter_id: me.id });
+      toast(error ? "تعذر إرسال البلاغ" : "وصل البلاغ لصاحب الموقع");
+    }
+    if (deleteId && confirm("حذف صورتك؟")) {
+      const { error } = await db.from("posts").delete().eq("id", deleteId);
+      toast(error ? "تعذر الحذف" : "حُذفت الصورة");
+      loadFeed();
+    }
+  });
+
+  $("accountBtn").onclick = () => {
+    if (!configured) return toast("باقي ربط Supabase أولًا");
+    openSheet("loginSheet");
+  };
+  $("loginBtn").onclick = async () => {
+    const email = $("emailInput").value.trim();
+    const password = $("passwordInput").value;
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) return toast("بيانات الدخول غير صحيحة");
+    me = data.user;
+    await ensureProfile();
+    await loadOwner();
+    renderAccount();
+    if (!myProfile?.is_owner) toast("هذا الحساب ليس حساب المالك");
+    else { toast("مرحبًا، دخلت كمالك الموقع"); closeSheet("loginSheet"); }
+    loadFeed();
+  };
+  $("logoutBtn").onclick = async () => {
+    await touchLastSeen();
+    await db.auth.signOut();
+    location.reload();
+  };
+  $("saveProfileBtn").onclick = async () => {
+    const displayName = $("displayNameInput").value.trim();
+    if (!displayName) return;
+    const { data, error } = await db.from("profiles")
+      .update({ display_name: displayName }).eq("id", me.id).select("*").single();
+    if (error) return toast("تعذر حفظ الاسم");
+    myProfile = data; owner = data; renderOwner(); toast("حُفظ الاسم");
+  };
+  $("avatarBtn").onclick = () => $("avatarFile").click();
+  $("avatarFile").onchange = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const blob = await compressImage(file, 512, 0.86);
+      const path = `${me.id}/avatar-${crypto.randomUUID()}.webp`;
+      let result = await db.storage.from("public-posts").upload(path, blob, { contentType: "image/webp" });
+      if (result.error) throw result.error;
+      result = await db.from("profiles").update({ avatar_url: publicUrl(path) })
+        .eq("id", me.id).select("*").single();
+      if (result.error) throw result.error;
+      myProfile = result.data; owner = result.data; renderOwner(); toast("تغيّرت صورتك");
+    } catch (error) { toast(error.message || "تعذر تغيير الصورة"); }
+  };
+
+  initAuth().catch((error) => {
+    console.error(error);
+    toast("حدث خطأ أثناء الاتصال");
+    renderFeed();
+  });
+})();

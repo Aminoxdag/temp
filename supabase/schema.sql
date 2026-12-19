@@ -1,0 +1,398 @@
+-- إعداد موقع الصور والمحادثات الخاصة
+-- شغّل هذا الملف مرة واحدة في Supabase SQL Editor.
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default 'Guest',
+  avatar_url text,
+  is_owner boolean not null default false,
+  is_blocked boolean not null default false,
+  last_seen timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.posts (
+  id uuid primary key default gen_random_uuid(),
+  author_id uuid not null references public.profiles(id) on delete cascade,
+  image_path text not null,
+  thumb_path text,
+  caption text check (char_length(coalesce(caption, '')) <= 300),
+  status text not null default 'visible' check (status in ('visible', 'hidden')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  guest_id uuid not null references public.profiles(id) on delete cascade,
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  last_message_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  unique (guest_id, owner_id),
+  check (guest_id <> owner_id)
+);
+
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  kind text not null check (kind in ('text', 'image')),
+  body text check (char_length(coalesce(body, '')) <= 2000),
+  image_path text,
+  read_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (
+    (kind = 'text' and nullif(trim(coalesce(body, '')), '') is not null and image_path is null)
+    or
+    (kind = 'image' and image_path is not null)
+  )
+);
+
+create table if not exists public.reports (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.posts(id) on delete cascade,
+  reporter_id uuid not null references public.profiles(id) on delete cascade,
+  reason text,
+  created_at timestamptz not null default now(),
+  unique (post_id, reporter_id)
+);
+
+create index if not exists posts_created_idx on public.posts (created_at desc);
+create index if not exists posts_author_idx on public.posts (author_id);
+create index if not exists conversations_last_idx on public.conversations (last_message_at desc);
+create index if not exists messages_conversation_idx on public.messages (conversation_id, created_at);
+create index if not exists messages_unread_idx on public.messages (read_at) where read_at is null;
+
+create or replace function public.is_owner()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and is_owner = true
+  );
+$$;
+
+create or replace function public.is_blocked()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and is_blocked = true
+  );
+$$;
+
+create or replace function public.protect_profile_flags()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null
+     and not public.is_owner()
+     and (new.is_owner is distinct from old.is_owner
+          or new.is_blocked is distinct from old.is_blocked) then
+    raise exception 'لا يمكن تغيير صلاحيات الحساب';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_profile_flags_trigger on public.profiles;
+create trigger protect_profile_flags_trigger
+before update on public.profiles
+for each row execute function public.protect_profile_flags();
+
+create or replace function public.limit_posts()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if (select count(*) from public.posts
+      where author_id = new.author_id
+        and created_at > now() - interval '1 minute') >= 3 then
+    raise exception 'انتظر قليلًا قبل نشر صورة أخرى';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists limit_posts_trigger on public.posts;
+create trigger limit_posts_trigger
+before insert on public.posts
+for each row execute function public.limit_posts();
+
+create or replace function public.limit_messages()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if (select count(*) from public.messages
+      where sender_id = new.sender_id
+        and created_at > now() - interval '1 minute') >= 30 then
+    raise exception 'انتظر قليلًا قبل إرسال المزيد';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists limit_messages_trigger on public.messages;
+create trigger limit_messages_trigger
+before insert on public.messages
+for each row execute function public.limit_messages();
+
+create or replace function public.touch_conversation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.conversations
+  set last_message_at = new.created_at
+  where id = new.conversation_id;
+  return new;
+end;
+$$;
+
+drop trigger if exists touch_conversation_trigger on public.messages;
+create trigger touch_conversation_trigger
+after insert on public.messages
+for each row execute function public.touch_conversation();
+
+alter table public.profiles enable row level security;
+alter table public.posts enable row level security;
+alter table public.conversations enable row level security;
+alter table public.messages enable row level security;
+alter table public.reports enable row level security;
+
+drop policy if exists "profiles are readable" on public.profiles;
+create policy "profiles are readable"
+on public.profiles for select
+to anon, authenticated
+using (true);
+
+drop policy if exists "users create own profile" on public.profiles;
+create policy "users create own profile"
+on public.profiles for insert
+to authenticated
+with check (id = auth.uid() and is_owner = false and is_blocked = false);
+
+drop policy if exists "users or owner update profiles" on public.profiles;
+create policy "users or owner update profiles"
+on public.profiles for update
+to authenticated
+using (id = auth.uid() or public.is_owner())
+with check (id = auth.uid() or public.is_owner());
+
+drop policy if exists "visible posts are readable" on public.posts;
+create policy "visible posts are readable"
+on public.posts for select
+to anon, authenticated
+using (status = 'visible' or author_id = auth.uid() or public.is_owner());
+
+drop policy if exists "users publish own posts" on public.posts;
+create policy "users publish own posts"
+on public.posts for insert
+to authenticated
+with check (author_id = auth.uid() and status = 'visible' and not public.is_blocked());
+
+drop policy if exists "author or owner updates posts" on public.posts;
+create policy "author or owner updates posts"
+on public.posts for update
+to authenticated
+using (author_id = auth.uid() or public.is_owner())
+with check (author_id = auth.uid() or public.is_owner());
+
+drop policy if exists "author or owner deletes posts" on public.posts;
+create policy "author or owner deletes posts"
+on public.posts for delete
+to authenticated
+using (author_id = auth.uid() or public.is_owner());
+
+drop policy if exists "participants read conversations" on public.conversations;
+create policy "participants read conversations"
+on public.conversations for select
+to authenticated
+using (guest_id = auth.uid() or owner_id = auth.uid());
+
+drop policy if exists "guest starts conversation with owner" on public.conversations;
+create policy "guest starts conversation with owner"
+on public.conversations for insert
+to authenticated
+with check (
+  guest_id = auth.uid()
+  and not public.is_blocked()
+  and exists (
+    select 1 from public.profiles
+    where id = owner_id and is_owner = true
+  )
+);
+
+drop policy if exists "participants update conversations" on public.conversations;
+create policy "participants update conversations"
+on public.conversations for update
+to authenticated
+using (guest_id = auth.uid() or owner_id = auth.uid())
+with check (guest_id = auth.uid() or owner_id = auth.uid());
+
+drop policy if exists "participants read messages" on public.messages;
+create policy "participants read messages"
+on public.messages for select
+to authenticated
+using (exists (
+  select 1 from public.conversations c
+  where c.id = conversation_id
+    and (c.guest_id = auth.uid() or c.owner_id = auth.uid())
+));
+
+drop policy if exists "participants send messages" on public.messages;
+create policy "participants send messages"
+on public.messages for insert
+to authenticated
+with check (
+  sender_id = auth.uid()
+  and not public.is_blocked()
+  and exists (
+    select 1 from public.conversations c
+    where c.id = conversation_id
+      and (c.guest_id = auth.uid() or c.owner_id = auth.uid())
+  )
+);
+
+drop policy if exists "receiver marks messages read" on public.messages;
+create policy "receiver marks messages read"
+on public.messages for update
+to authenticated
+using (
+  sender_id <> auth.uid()
+  and exists (
+    select 1 from public.conversations c
+    where c.id = conversation_id
+      and (c.guest_id = auth.uid() or c.owner_id = auth.uid())
+  )
+)
+with check (
+  sender_id <> auth.uid()
+  and exists (
+    select 1 from public.conversations c
+    where c.id = conversation_id
+      and (c.guest_id = auth.uid() or c.owner_id = auth.uid())
+  )
+);
+
+drop policy if exists "users report posts" on public.reports;
+create policy "users report posts"
+on public.reports for insert
+to authenticated
+with check (reporter_id = auth.uid() and not public.is_blocked());
+
+drop policy if exists "owner reads reports" on public.reports;
+create policy "owner reads reports"
+on public.reports for select
+to authenticated
+using (public.is_owner());
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+  ('public-posts', 'public-posts', true, 5242880, array['image/webp', 'image/jpeg', 'image/png']),
+  ('private-chat', 'private-chat', false, 5242880, array['image/webp', 'image/jpeg', 'image/png'])
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "public post images are readable" on storage.objects;
+create policy "public post images are readable"
+on storage.objects for select
+to anon, authenticated
+using (bucket_id = 'public-posts');
+
+drop policy if exists "users upload own public images" on storage.objects;
+create policy "users upload own public images"
+on storage.objects for insert
+to authenticated
+with check (
+  bucket_id = 'public-posts'
+  and (storage.foldername(name))[1] = auth.uid()::text
+  and not public.is_blocked()
+);
+
+drop policy if exists "users delete own public images" on storage.objects;
+create policy "users delete own public images"
+on storage.objects for delete
+to authenticated
+using (
+  bucket_id = 'public-posts'
+  and ((storage.foldername(name))[1] = auth.uid()::text or public.is_owner())
+);
+
+drop policy if exists "participants read private images" on storage.objects;
+create policy "participants read private images"
+on storage.objects for select
+to authenticated
+using (
+  bucket_id = 'private-chat'
+  and exists (
+    select 1 from public.conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and (c.guest_id = auth.uid() or c.owner_id = auth.uid())
+  )
+);
+
+drop policy if exists "participants upload private images" on storage.objects;
+create policy "participants upload private images"
+on storage.objects for insert
+to authenticated
+with check (
+  bucket_id = 'private-chat'
+  and (storage.foldername(name))[2] = auth.uid()::text
+  and not public.is_blocked()
+  and exists (
+    select 1 from public.conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and (c.guest_id = auth.uid() or c.owner_id = auth.uid())
+  )
+);
+
+drop policy if exists "senders delete private images" on storage.objects;
+create policy "senders delete private images"
+on storage.objects for delete
+to authenticated
+using (
+  bucket_id = 'private-chat'
+  and ((storage.foldername(name))[2] = auth.uid()::text or public.is_owner())
+);
+
+do $$
+begin
+  begin
+    alter publication supabase_realtime add table public.posts;
+  exception when duplicate_object then null;
+  end;
+  begin
+    alter publication supabase_realtime add table public.profiles;
+  exception when duplicate_object then null;
+  end;
+  begin
+    alter publication supabase_realtime add table public.conversations;
+  exception when duplicate_object then null;
+  end;
+  begin
+    alter publication supabase_realtime add table public.messages;
+  exception when duplicate_object then null;
+  end;
+end $$;
