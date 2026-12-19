@@ -173,6 +173,19 @@ create trigger touch_conversation_trigger
 after insert on public.messages
 for each row execute function public.touch_conversation();
 
+-- Supabase no longer exposes new public tables to the Data API automatically.
+-- Grant only the operations the app uses; RLS policies below restrict the rows.
+grant select on public.profiles, public.posts to anon;
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.posts to authenticated;
+grant select, insert, update on public.conversations to authenticated;
+grant select, insert, update on public.messages to authenticated;
+grant select, insert on public.reports to authenticated;
+grant select, insert, update, delete
+  on public.profiles, public.posts, public.conversations, public.messages, public.reports
+  to service_role;
+grant execute on function public.is_owner(), public.is_blocked() to anon, authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.posts enable row level security;
 alter table public.conversations enable row level security;
@@ -396,3 +409,5 @@ begin
   exception when duplicate_object then null;
   end;
 end $$;
+
+notify pgrst, 'reload schema';
