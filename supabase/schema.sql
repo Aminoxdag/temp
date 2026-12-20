@@ -506,3 +506,38 @@ exception when duplicate_object then null; end $$;
 alter table public.conversations drop constraint if exists conversations_guest_id_key;
 create unique index if not exists conversations_pair_unique_idx
   on public.conversations (least(guest_id, owner_id), greatest(guest_id, owner_id));
+
+-- @username system + profile cover (2026-12-20).
+alter table public.profiles add column if not exists username_changed_at timestamptz;
+alter table public.profiles add column if not exists cover_url text;
+alter table public.profiles drop constraint if exists profiles_username_format;
+alter table public.profiles add constraint profiles_username_format check (
+  username is null or (
+    char_length(username) between 3 and 24
+    and username ~ '^[a-z0-9]([a-z0-9._]{1,22}[a-z0-9])?$'
+    and username !~ '[._]{2}'
+  )
+);
+create unique index if not exists profiles_username_unique_idx
+  on public.profiles (lower(username)) where username is not null;
+create or replace function public.guard_username()
+returns trigger language plpgsql as $$
+declare stem text;
+begin
+  if new.username is not null then
+    new.username := lower(new.username);
+    stem := regexp_replace(new.username, '[._0-9]', '', 'g');
+    if stem in ('admin','administrator','support','owner','dmca','login','signup','account','photos','chats','home','api','www','root','system','moderator','mod','help','about','terms','privacy','guest','user','users','profile','settings','official')
+       or (stem = 'kttatsa' and not coalesce(new.is_owner, false)) then
+      raise exception 'username reserved';
+    end if;
+    if old.username is distinct from new.username then
+      new.username_changed_at := now();
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_guard_username on public.profiles;
+create trigger profiles_guard_username
+  before insert or update of username on public.profiles
+  for each row execute function public.guard_username();

@@ -96,6 +96,19 @@
 
   const isPermanent = () => Boolean(me && !me.is_anonymous);
 
+  const RESERVED_USERNAMES = new Set(["admin","administrator","support","owner","kttatsa","dmca","login","signup","account","photos","chats","home","api","www","root","system","moderator","mod","help","about","terms","privacy","guest","user","users","profile","settings","official"]);
+  const USERNAME_RE = /^[a-z0-9](?:[a-z0-9._]{1,22}[a-z0-9])?$/;
+  function usernameError(raw) {
+    const value = (raw || "").trim().toLowerCase().replace(/^@/, "");
+    if (value.length < 3) return "الـ username لازم يكون 3 أحرف أو أرقام على الأقل";
+    if (value.length > 24) return "الـ username أقصاه 24 حرفًا";
+    if (!USERNAME_RE.test(value)) return "حروف إنجليزية وأرقام ونقطة وشرطة سفلية فقط، وبدون بداية أو نهاية بنقطة أو شرطة";
+    if (/[._]{2}/.test(value)) return "ما يصير نقطتين أو شرطتين ورا بعض";
+    if (RESERVED_USERNAMES.has(value.replace(/[._0-9]/g, "")) || RESERVED_USERNAMES.has(value)) return "هذا الاسم محجوز للموقع";
+    return "";
+  }
+  const cleanUsername = (raw) => (raw || "").trim().toLowerCase().replace(/^@/, "");
+
   function renderAccount() {
     const isOwner = Boolean(myProfile?.is_owner);
     const permanent = isPermanent();
@@ -109,7 +122,15 @@
     $("loginTitle").textContent = permanent
       ? (isOwner ? "حسابك • صاحب الموقع" : "حسابك")
       : (authMode === "signup" ? "إنشاء حساب" : "تسجيل الدخول");
-    if (permanent) $("displayNameInput").value = myProfile?.display_name || "";
+    if (permanent) {
+      $("displayNameInput").value = myProfile?.display_name || "";
+      $("usernameInput").value = myProfile?.username || "";
+      $("usernameStatus").textContent = myProfile?.username
+        ? `رابط ملفك: kttatsa.pages.dev/${myProfile.username}`
+        : "اسمك الفريد من 3 إلى 24 حرفًا أو رقمًا، ويصير رابط ملفك.";
+      $("usernameStatus").className = "username-status" + (myProfile?.username ? " ok" : "");
+      $("saveUsernameBtn").textContent = myProfile?.username ? "تغيير الـ username" : "حجز الـ username";
+    }
   }
 
   function setAuthMode(mode) {
@@ -117,6 +138,8 @@
     $("loginTab").classList.toggle("active", mode === "login");
     $("signupTab").classList.toggle("active", mode === "signup");
     $("nameInput").classList.toggle("hidden", mode !== "signup");
+    $("signupUsernameWrap").classList.toggle("hidden", mode !== "signup");
+    $("signupUsernameStatus").classList.toggle("hidden", mode !== "signup");
     $("passwordInput").autocomplete = mode === "signup" ? "new-password" : "current-password";
     $("loginBtn").textContent = mode === "signup" ? "إنشاء الحساب" : "تسجيل الدخول";
     $("authNote").textContent = mode === "signup"
@@ -141,7 +164,7 @@
       <div class="post-meta">
         <button class="author-link" data-author="${post.author_id}" type="button" aria-label="مراسلة ${esc(name)} خاصة">
           <span class="post-avatar${author.is_owner ? " owner-ring" : ""}">${author.avatar_url ? `<img src="${esc(author.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
-          <span class="who"><b>${author.is_owner ? `<span class="owner-name">${esc(name)}</span><span class="owner-badge">Owner</span>` : esc(name)}</b><span>${relTime(post.created_at)}</span></span>
+          <span class="who"><b>${author.is_owner ? `<span class="owner-name">${esc(name)}</span><span class="owner-badge">Owner</span>` : esc(name)}</b><span>${author.username ? `<span class="handle">@${esc(author.username)}</span> • ` : ""}${relTime(post.created_at)}</span></span>
         </button>
         ${canModerate && !mine ? `<button class="icon-btn danger" data-block="${post.author_id}" title="حظر الناشر" aria-label="حظر الناشر">${ICONS.ban}</button>` : ""}
         ${mine || canModerate ? `<button class="icon-btn danger" data-delete-mine="${post.id}" title="حذف الصورة" aria-label="حذف الصورة">${ICONS.trash}</button>` : ""}
@@ -209,7 +232,7 @@
     if (!db) return renderFeed();
     const { data, error } = await db
       .from("posts")
-      .select("*,author:profiles!posts_author_id_fkey(display_name,avatar_url,is_owner)")
+      .select("*,author:profiles!posts_author_id_fkey(display_name,avatar_url,is_owner,username)")
       .eq("status", "visible")
       .order("created_at", { ascending: false })
       .limit(30);
@@ -232,6 +255,7 @@
     if (!me) return;
     let { data } = await db.from("profiles").select("*").eq("id", me.id).maybeSingle();
     const metaName = me.user_metadata?.display_name?.trim();
+    const metaUsername = me.user_metadata?.username?.trim().toLowerCase();
     if (!data) {
       const insert = { id: me.id, display_name: metaName || guestName(me.id), is_guest: Boolean(me.is_anonymous) };
       const result = await db.from("profiles").insert(insert).select("*").single();
@@ -239,6 +263,11 @@
       data = result.data || insert;
     } else if (metaName && (!data.display_name || data.display_name === "Guest" || data.display_name.startsWith("Guest #"))) {
       const result = await db.from("profiles").update({ display_name: metaName })
+        .eq("id", me.id).select("*").single();
+      if (!result.error && result.data) data = result.data;
+    }
+    if (data && metaUsername && !data.username && !me.is_anonymous) {
+      const result = await db.from("profiles").update({ username: metaUsername })
         .eq("id", me.id).select("*").single();
       if (!result.error && result.data) data = result.data;
     }
@@ -663,7 +692,7 @@
       db.from("conversations").select("*")
         .or(`guest_id.eq.${me.id},owner_id.eq.${me.id}`)
         .order("updated_at", { ascending: false }).limit(100),
-      db.from("profiles").select("id,display_name,avatar_url,is_owner,is_blocked,is_guest,last_seen")
+      db.from("profiles").select("id,display_name,avatar_url,is_owner,is_blocked,is_guest,last_seen,username")
         .neq("id", me.id).order("is_owner", { ascending: false })
         .order("last_seen", { ascending: false, nullsFirst: false }).limit(100),
       db.from("messages").select("conversation_id")
@@ -709,14 +738,14 @@
     for (const person of people) {
       peopleList.appendChild(personRow(person,
         onlineIds.has(person.id) ? "متصل الآن" : person.last_seen ? `آخر ظهور ${relTime(person.last_seen)}` : "اضغط للمراسلة",
-        () => openDmWith(person)));
+        () => openProfile(person)));
     }
   }
 
   async function loadGroup() {
     if (!db) return;
     const { data, error } = await db.from("group_messages")
-      .select("*,sender:profiles!group_messages_sender_id_fkey(id,display_name,avatar_url,is_owner)")
+      .select("*,sender:profiles!group_messages_sender_id_fkey(id,display_name,avatar_url,is_owner,username)")
       .order("created_at", { ascending: false }).limit(100);
     const box = $("groupMessages");
     if (error) {
@@ -735,7 +764,7 @@
       const avatar = document.createElement("span");
       avatar.className = `post-avatar${sender.is_owner ? " owner-ring" : ""}`;
       avatar.innerHTML = sender.avatar_url ? `<img src="${esc(sender.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase());
-      if (!mine) { avatar.style.cursor = "pointer"; avatar.onclick = () => openDmWith(sender); }
+      { avatar.style.cursor = "pointer"; avatar.onclick = () => openProfile(sender); }
       const bubble = document.createElement("div");
       bubble.className = "bubble";
       const senderEl = document.createElement("span");
@@ -743,7 +772,7 @@
       senderEl.innerHTML = sender.is_owner
         ? `<span class="owner-name">${esc(name)}</span> <span class="owner-badge">Owner</span>`
         : esc(name);
-      if (!mine) senderEl.onclick = () => openDmWith(sender);
+      senderEl.onclick = () => openProfile(sender);
       bubble.appendChild(senderEl);
       if (message.kind === "image" && message.image_path) {
         const img = document.createElement("img");
@@ -805,6 +834,36 @@
     if (event.target === sheet) sheet.classList.remove("show");
   }));
 
+  async function loadMembers() {
+    const grid = $("membersGrid");
+    if (!db) return;
+    const ids = [...onlineIds];
+    $("membersCount").textContent = ids.length
+      ? `${ids.length} متصل الآن` : "المتصلين الآن";
+    if (!ids.length) {
+      grid.innerHTML = `<div class="empty">لا أحد متصل الآن</div>`;
+      return;
+    }
+    const { data } = await db.from("profiles")
+      .select("id,display_name,avatar_url,is_owner,username,is_guest,last_seen,cover_url")
+      .in("id", ids);
+    const people = (data || []).sort((a, b) =>
+      Number(b.is_owner) - Number(a.is_owner) || Number(a.is_guest) - Number(b.is_guest));
+    grid.innerHTML = "";
+    for (const person of people) {
+      const name = person.display_name || guestName(person.id);
+      const card = document.createElement("button");
+      card.className = "member-card";
+      card.type = "button";
+      card.innerHTML = `<span class="post-avatar${person.is_owner ? " owner-ring" : ""}">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}<span class="online-dot"></span></span>
+        <b>${person.is_owner ? `<span class="owner-name">${esc(name)}</span>` : esc(name)}</b>
+        ${person.username ? `<span class="handle">@${esc(person.username)}</span>` : ""}
+        <span class="online-label">متصل الآن</span>`;
+      card.onclick = () => openProfile(person);
+      grid.appendChild(card);
+    }
+  }
+
   function showPage(name) {
     document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === `page-${name}`));
     document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.page === name));
@@ -814,8 +873,12 @@
       loadGroup(); loadPrivate(); refreshInboxBadge();
     }
     if (name === "photos") loadFeed();
+    if (name === "members") loadMembers();
   }
-  document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => showPage(item.dataset.page));
+  document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => {
+    if (location.pathname !== "/") history.pushState({}, "", "/");
+    showPage(item.dataset.page);
+  });
 
   // One-time 18+ gate per browser.
   if (!localStorage.getItem("ooi-age-ok-v1")) $("ageGate").classList.add("show");
@@ -941,8 +1004,8 @@
     const btn = event.target.closest("button");
     if (btn?.dataset?.author) {
       const post = posts.find((item) => item.author_id === btn.dataset.author);
-      if (post && post.author_id !== me?.id) {
-        openDmWith({ id: post.author_id, ...(post.author || {}) });
+      if (post) {
+        openProfile({ id: post.author_id, ...(post.author || {}) });
       }
       return;
     }
@@ -991,11 +1054,17 @@
       if (authMode === "signup") {
         const name = $("nameInput").value.trim();
         if (!name) return toast("اكتب الاسم اللي بيظهر على صورك");
+        const signupUsername = cleanUsername($("signupUsernameInput").value);
+        const usernameProblem = usernameError(signupUsername);
+        if (usernameProblem) return toast(usernameProblem);
+        const { data: takenRows } = await db.from("profiles").select("id")
+          .ilike("username", signupUsername).limit(1);
+        if ((takenRows || []).length) return toast("اسم المستخدم مأخوذ، اختر اسمًا ثانيًا");
         if (password.length < 6) return toast("كلمة المرور 6 أحرف على الأقل");
         let converted = false;
         // Try converting the current Guest identity so its posts/chat stay theirs.
         if (me?.is_anonymous) {
-          const upd = await db.auth.updateUser({ email, password, data: { display_name: name } });
+          const upd = await db.auth.updateUser({ email, password, data: { display_name: name, username: signupUsername } });
           if (!upd.error && upd.data.user && !upd.data.user.is_anonymous) {
             me = upd.data.user;
             converted = true;
@@ -1004,7 +1073,7 @@
         if (!converted) {
           const { data, error } = await db.auth.signUp({
             email, password,
-            options: { data: { display_name: name }, emailRedirectTo: location.origin + location.pathname }
+            options: { data: { display_name: name, username: signupUsername }, emailRedirectTo: location.origin + location.pathname }
           });
           if (error) return toast(error.message || "تعذر إنشاء الحساب");
           if (!data.session) return toast("تم إنشاء الحساب، أكّد إيميلك من الرسالة اللي وصلتك ثم سجّل دخولك");
@@ -1032,6 +1101,172 @@
     await db.auth.signOut();
     location.reload();
   };
+  let signupUsernameTimer = null;
+  $("signupUsernameInput").addEventListener("input", () => {
+    const value = cleanUsername($("signupUsernameInput").value);
+    const status = $("signupUsernameStatus");
+    clearTimeout(signupUsernameTimer);
+    if (!value) { status.textContent = "اختر اسم مستخدم فريد من 3 أحرف أو أرقام فأكثر."; status.className = "username-status"; return; }
+    const error = usernameError(value);
+    if (error) { status.textContent = error; status.className = "username-status bad"; return; }
+    status.textContent = "جارٍ التحقق من التوفر…"; status.className = "username-status";
+    signupUsernameTimer = setTimeout(async () => {
+      const { data } = await db.from("profiles").select("id").ilike("username", value).limit(1);
+      if (cleanUsername($("signupUsernameInput").value) !== value) return;
+      const taken = (data || []).length > 0;
+      status.textContent = taken ? `@${value} مأخوذ، جرّب اسمًا ثانيًا` : `@${value} متاح`;
+      status.className = "username-status " + (taken ? "bad" : "ok");
+    }, 450);
+  });
+  let usernameCheckTimer = null;
+  $("usernameInput").addEventListener("input", () => {
+    const value = cleanUsername($("usernameInput").value);
+    const status = $("usernameStatus");
+    clearTimeout(usernameCheckTimer);
+    if (!value) { status.textContent = "اسمك الفريد من 3 إلى 24 حرفًا أو رقمًا، ويصير رابط ملفك."; status.className = "username-status"; return; }
+    const error = usernameError(value);
+    if (error) { status.textContent = error; status.className = "username-status bad"; return; }
+    if (value === myProfile?.username) { status.textContent = "هذا اسمك الحالي"; status.className = "username-status ok"; return; }
+    status.textContent = "جارٍ التحقق من التوفر…"; status.className = "username-status";
+    usernameCheckTimer = setTimeout(async () => {
+      const { data } = await db.from("profiles").select("id").ilike("username", value).limit(1);
+      if (cleanUsername($("usernameInput").value) !== value) return;
+      const taken = (data || []).some((row) => row.id !== me.id);
+      status.textContent = taken ? `@${value} مأخوذ، جرّب اسمًا ثانيًا` : `@${value} متاح`;
+      status.className = "username-status " + (taken ? "bad" : "ok");
+    }, 450);
+  });
+  $("saveUsernameBtn").onclick = async () => {
+    const value = cleanUsername($("usernameInput").value);
+    const error = usernameError(value);
+    if (error) return toast(error);
+    if (value === myProfile?.username) return toast("هذا اسمك الحالي");
+    const { data, error: saveError } = await db.from("profiles")
+      .update({ username: value }).eq("id", me.id).select("*").single();
+    if (saveError) {
+      return toast(/duplicate|unique/i.test(saveError.message || "")
+        ? "هذا الاسم انأخذ للتو، جرّب اسمًا ثانيًا" : "تعذر حجز الاسم");
+    }
+    myProfile = data; renderAccount(); loadFeed();
+    toast(`صار اسمك @${value}`);
+  };
+
+  let profileTarget = null;
+  async function openProfileByUsername(username) {
+    if (!db) return;
+    const { data: profile } = await db.from("profiles")
+      .select("id,display_name,avatar_url,is_owner,username,last_seen,cover_url")
+      .ilike("username", username).limit(1).maybeSingle();
+    if (!profile) { toast("ما لقينا عضو بهذا الاسم"); showPage("home"); return; }
+    openProfile(profile, false);
+  }
+  async function openProfile(profile, push = true) {
+    if (!db || !profile?.id) return;
+    if (!profile.username && profile.id !== me?.id) {
+      const { data } = await db.from("profiles")
+        .select("id,display_name,avatar_url,is_owner,username,last_seen,cover_url").eq("id", profile.id).maybeSingle();
+      if (data) profile = data;
+    }
+    if (profile.id === me?.id && myProfile) profile = myProfile;
+    profileTarget = profile;
+    if (push && profile.username) history.pushState({ profile: profile.username }, "", `/@${profile.username}`);
+    setAvatar($("profilePageAvatar"), profile, "?");
+    $("profileCover").innerHTML = profile.cover_url
+      ? `<img src="${esc(profile.cover_url)}" alt="">` : "";
+    $("profilePageName").innerHTML = profile.is_owner
+      ? `<span class="owner-name">${esc(profile.display_name || "عضو")}</span> <span class="owner-badge">Owner</span>`
+      : esc(profile.display_name || "عضو");
+    $("profilePageHandle").textContent = profile.username ? `@${profile.username}` : "بدون اسم مستخدم بعد";
+    $("profilePageStatus").textContent = onlineIds.has(profile.id) ? "متصل الآن"
+      : profile.last_seen ? `آخر ظهور ${relTime(profile.last_seen)}` : "";
+    const isMine = profile.id === me?.id && isPermanent();
+    $("profilePageMessageBtn").classList.toggle("hidden", profile.id === me?.id);
+    $("profilePageEditBtn").classList.toggle("hidden", !isMine);
+    $("profilePageEditBox").classList.add("hidden");
+    if (isMine) {
+      $("profilePageNameInput").value = profile.display_name || "";
+      $("profilePageUsernameInput").value = profile.username || "";
+      $("profilePageUsernameStatus").textContent = "";
+    }
+    $("profilePageGrid").innerHTML = `<p class="muted">جارٍ تحميل الصور…</p>`;
+    showPage("profile");
+    const { data: mine } = await db.from("posts").select("id,image_path,thumb_path")
+      .eq("author_id", profile.id).eq("status", "visible")
+      .order("created_at", { ascending: false }).limit(60);
+    if (profileTarget?.id !== profile.id) return;
+    $("profilePageGrid").innerHTML = (mine || []).map((post) =>
+      `<img loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة العضو">`).join("")
+      || `<p class="muted">ما نشر صور بعد</p>`;
+  }
+  $("profileBackBtn").onclick = () => {
+    if (history.state?.profile) history.back();
+    else { history.pushState({}, "", "/"); showPage("home"); }
+  };
+  $("profilePageGrid").addEventListener("click", (event) => {
+    const img = event.target.closest("img[data-full]");
+    if (img) openViewer(img.dataset.full);
+  });
+  $("profilePageEditBtn").onclick = () => $("profilePageEditBox").classList.toggle("hidden");
+  $("profilePageAvatarBtn").onclick = () => $("avatarFile").click();
+  $("profilePageCoverBtn").onclick = () => $("coverFile").click();
+  $("accountCoverBtn").onclick = () => $("coverFile").click();
+  $("coverFile").onchange = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      toast("جارٍ رفع الغلاف…");
+      const blob = await compressImage(file, 1600, 0.84);
+      let coverUrl;
+      try {
+        coverUrl = (await uploadPublicImage(blob, `${crypto.randomUUID()}.webp`)).url;
+      } catch (uploadError) {
+        const path = `${me.id}/cover-${crypto.randomUUID()}.webp`;
+        const uploaded = await db.storage.from("public-posts").upload(path, blob, { contentType: "image/webp" });
+        if (uploaded.error) throw uploaded.error;
+        coverUrl = publicUrl(path);
+      }
+      const { data, error } = await db.from("profiles").update({ cover_url: coverUrl })
+        .eq("id", me.id).select("*").single();
+      if (error) throw error;
+      myProfile = data; if (data.is_owner) owner = data;
+      openProfile(data, false);
+      toast("تغيّرت صورة الغلاف");
+    } catch (error) { toast(error.message || "تعذر رفع الغلاف"); }
+  };
+  $("profilePageSaveBtn").onclick = async () => {
+    const displayName = $("profilePageNameInput").value.trim();
+    const value = cleanUsername($("profilePageUsernameInput").value);
+    if (!displayName) return toast("اكتب الاسم الظاهر");
+    const problem = usernameError(value);
+    if (problem) return toast(problem);
+    const { data, error } = await db.from("profiles")
+      .update({ display_name: displayName, username: value })
+      .eq("id", me.id).select("*").single();
+    if (error) return toast(/duplicate|unique/i.test(error.message || "")
+      ? "اسم المستخدم مأخوذ، اختر اسمًا ثانيًا" : "تعذر حفظ التعديلات");
+    myProfile = data; if (data.is_owner) { owner = data; renderOwner(); }
+    renderAccount(); loadFeed();
+    history.replaceState({ profile: data.username }, "", `/@${data.username}`);
+    openProfile(data, false);
+    toast("حُفظت صفحتك الشخصية");
+  };
+  $("profilePageMessageBtn").onclick = () => {
+    if (profileTarget) openDmWith(profileTarget);
+  };
+  window.addEventListener("popstate", () => {
+    const match = location.pathname.match(/^\/@([a-z0-9._]{3,24})\/?$/i);
+    if (match) openProfileByUsername(match[1].toLowerCase());
+    else showPage("home");
+  });
+  const profileMatch = location.pathname.match(/^\/@([a-z0-9._]{3,24})\/?$/i);
+  if (profileMatch) {
+    const waitProfile = setInterval(() => {
+      if (db && me) { clearInterval(waitProfile); openProfileByUsername(profileMatch[1].toLowerCase()); }
+    }, 400);
+    setTimeout(() => clearInterval(waitProfile), 15000);
+  }
+
   $("saveProfileBtn").onclick = async () => {
     const displayName = $("displayNameInput").value.trim();
     if (!displayName) return;
