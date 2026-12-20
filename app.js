@@ -755,11 +755,15 @@
     if (file) sendPrivateImage(file);
   };
   $("confirmPublish").onclick = publishPublic;
-  if ("Notification" in window && Notification.permission === "default") {
+  if ("Notification" in window && Notification.permission !== "granted") {
     $("notifyBtn").classList.remove("hidden");
     $("notifyBtn").onclick = async () => {
+      if (Notification.permission === "denied") {
+        toast("التنبيهات محظورة من إعدادات المتصفح، فعّلها من إعدادات الموقع");
+        return;
+      }
       const result = await Notification.requestPermission().catch(() => "denied");
-      $("notifyBtn").classList.toggle("hidden", result !== "default");
+      $("notifyBtn").classList.toggle("hidden", result === "granted");
       toast(result === "granted" ? "تم تفعيل التنبيهات" : "لم تُفعّل التنبيهات من المتصفح");
     };
   }
