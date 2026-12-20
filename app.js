@@ -1209,6 +1209,7 @@
   $("profilePageEditBtn").onclick = () => $("profilePageEditBox").classList.toggle("hidden");
   $("profilePageAvatarBtn").onclick = () => $("avatarFile").click();
   $("profilePageCoverBtn").onclick = () => $("coverFile").click();
+  $("accountCoverBtn").onclick = () => $("coverFile").click();
   $("coverFile").onchange = async (event) => {
     const file = event.target.files[0];
     event.target.value = "";
