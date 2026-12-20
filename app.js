@@ -109,15 +109,46 @@
   }
   const cleanUsername = (raw) => (raw || "").trim().toLowerCase().replace(/^@/, "");
 
+  let accountPhotosToken = 0;
+  async function loadAccountPhotos() {
+    if (!db || !me || !isPermanent()) return;
+    const token = ++accountPhotosToken;
+    const grid = $("accountGrid");
+    if (!grid.children.length) grid.innerHTML = `<p class="grid-empty">جارٍ تحميل صورك…</p>`;
+    const { data, error } = await db.from("posts").select("id,image_path")
+      .eq("author_id", me.id).eq("status", "visible")
+      .order("created_at", { ascending: false }).limit(60);
+    if (token !== accountPhotosToken) return;
+    if (error) { grid.innerHTML = `<p class="grid-empty">تعذر تحميل صورك، حدّث الصفحة</p>`; return; }
+    const mine = data || [];
+    $("accountPhotosCount").textContent = mine.length ? `(${mine.length})` : "";
+    grid.innerHTML = mine.map((post) =>
+      `<img loading="lazy" decoding="async" src="${esc(publicUrl(post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورتي المنشورة">`).join("")
+      || `<p class="grid-empty">ما نشرت صور بعد<br>انشر أول صورة من قسم الصور وتظهر هنا</p>`;
+  }
+
   function renderAccount() {
     const isOwner = Boolean(myProfile?.is_owner);
     const permanent = isPermanent();
     if (permanent) {
       setAvatar($("accountAvatar"), myProfile, "O");
-      $("accountName").textContent = myProfile?.display_name || "حسابك";
+      const cover = $("accountCover");
+      cover.querySelector("img")?.remove();
+      if (myProfile?.cover_url) {
+        const img = document.createElement("img");
+        img.src = myProfile.cover_url;
+        img.alt = "";
+        cover.prepend(img);
+      }
+      $("accountCoverHint").classList.toggle("hidden", Boolean(myProfile?.cover_url));
+      $("accountName").innerHTML = isOwner
+        ? `<span class="owner-name">${esc(myProfile?.display_name || "حسابك")}</span><span class="owner-badge">Owner</span>`
+        : esc(myProfile?.display_name || "حسابك");
+      $("accountHandle").textContent = myProfile?.username ? `@${myProfile.username}` : "بدون اسم مستخدم بعد";
       $("accountSub").textContent = isOwner ? "صاحب الموقع • متصل الآن" : "مسجل دخولك";
+      if ($("page-account").classList.contains("active")) loadAccountPhotos();
     }
-    $("loginForm").classList.toggle("hidden", permanent);
+    $("loginCard").classList.toggle("hidden", permanent);
     $("ownerSettings").classList.toggle("hidden", !permanent);
     $("loginTitle").textContent = permanent
       ? (isOwner ? "حسابك • صاحب الموقع" : "حسابك")
@@ -126,7 +157,7 @@
       $("displayNameInput").value = myProfile?.display_name || "";
       $("usernameInput").value = myProfile?.username || "";
       $("usernameStatus").textContent = myProfile?.username
-        ? `رابط ملفك: kttatsa.pages.dev/${myProfile.username}`
+        ? `رابط ملفك: kttatsa.pages.dev/@${myProfile.username}`
         : "اسمك الفريد من 3 إلى 24 حرفًا أو رقمًا، ويصير رابط ملفك.";
       $("usernameStatus").className = "username-status" + (myProfile?.username ? " ok" : "");
       $("saveUsernameBtn").textContent = myProfile?.username ? "تغيير الـ username" : "حجز الـ username";
@@ -887,6 +918,7 @@
     }
     if (name === "photos") loadFeed();
     if (name === "members") loadMembers();
+    if (name === "account") renderAccount();
   }
   document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => {
     if (location.pathname !== "/") history.pushState({}, "", "/");
@@ -1243,8 +1275,9 @@
         .eq("id", me.id).select("*").single();
       if (error) throw error;
       myProfile = data; if (data.is_owner) owner = data;
-      openProfile(data, false);
-      toast("تغيّرت صورة الغلاف");
+      if ($("page-profile").classList.contains("active")) openProfile(data, false);
+      else renderAccount();
+      toast("تغيّرت البانر");
     } catch (error) { toast(error.message || "تعذر رفع الغلاف"); }
   };
   $("profilePageSaveBtn").onclick = async () => {
@@ -1301,8 +1334,33 @@
       result = await db.from("profiles").update({ avatar_url: publicUrl(path) })
         .eq("id", me.id).select("*").single();
       if (result.error) throw result.error;
-      myProfile = result.data; if (result.data.is_owner) { owner = result.data; renderOwner(); } toast("تغيّرت صورتك");
+      myProfile = result.data; if (result.data.is_owner) { owner = result.data; renderOwner(); }
+      renderAccount(); setAvatar($("profilePageAvatar"), result.data, "?");
+      toast("تغيّرت صورتك");
     } catch (error) { toast(error.message || "تعذر تغيير الصورة"); }
+  };
+
+  $("accountGrid").addEventListener("click", (event) => {
+    const img = event.target.closest("img[data-full]");
+    if (img) openViewer(img.dataset.full);
+  });
+  $("viewMyPageBtn").onclick = () => {
+    if (!myProfile) return;
+    if (!myProfile.username) {
+      toast("اختر اسم مستخدم أولًا عشان يصير لك رابط صفحة");
+      $("editAccountBox").classList.remove("hidden");
+      $("editAccountBtn").classList.add("open");
+      $("editAccountBtn").setAttribute("aria-expanded", "true");
+      $("usernameInput").focus();
+      return;
+    }
+    openProfile(myProfile);
+  };
+  $("editAccountBtn").onclick = () => {
+    const box = $("editAccountBox");
+    const open = box.classList.toggle("hidden") === false;
+    $("editAccountBtn").classList.toggle("open", open);
+    $("editAccountBtn").setAttribute("aria-expanded", String(open));
   };
 
   setAuthMode("login");

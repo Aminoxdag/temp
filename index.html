@@ -176,6 +176,36 @@
     .stack{display:grid;gap:9px}
     .stack .btn{width:100%}
 
+    /* Account redesign: banner + identity + my photos */
+    .account-cover{position:relative;height:176px;margin:0 -14px;border-radius:0 0 28px 28px;overflow:hidden;background:linear-gradient(160deg,#26262e,#101014)}
+    .account-cover img{width:100%;height:100%;object-fit:cover;display:block}
+    .account-cover::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(7,7,8,.28) 0%,rgba(7,7,8,.05) 40%,rgba(7,7,8,.5) 74%,var(--bg) 100%);pointer-events:none}
+    .account-cover-hint{position:absolute;inset:0;z-index:1;display:grid;place-items:center;color:var(--muted);font-weight:700;font-size:15px;padding-bottom:34px}
+    .cover-edit{position:absolute;top:12px;inset-inline-end:12px;z-index:3;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(5,5,8,.58);backdrop-filter:blur(8px);color:var(--accent);display:grid;place-items:center;padding:0;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+    .cover-edit:active{transform:scale(.94)}
+    .account-id{position:relative;z-index:2;text-align:center;margin-top:-50px}
+    .account-avatar-wrap{position:relative;width:fit-content;margin:0 auto}
+    .account-id .account-avatar{width:100px;height:100px;font-size:38px;margin:0;border:4px solid var(--bg);box-shadow:0 12px 32px rgba(0,0,0,.55)}
+    .avatar-edit{position:absolute;bottom:0;inset-inline-end:-4px;width:38px;height:38px;border-radius:50%;border:3px solid var(--bg);background:linear-gradient(145deg,var(--accent),var(--accent2));color:var(--accent-text);display:grid;place-items:center;padding:0;box-shadow:0 6px 16px rgba(0,0,0,.45)}
+    .avatar-edit:active{transform:scale(.94)}
+    .account-id .account-name{font-size:25px;margin:12px 0 2px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+    .account-handle{color:var(--muted);font-size:16px;direction:ltr;unicode-bidi:embed}
+    .account-id .account-sub{margin:5px 0 0}
+    .account-view-btn{width:100%;margin-top:18px;min-height:56px}
+    .account-photos-head{display:flex;align-items:baseline;gap:8px;margin:26px 2px 0}
+    .account-photos-head h3{margin:0;font-size:19px}
+    .account-photos-head span{color:var(--muted);font-size:14px;font-weight:700}
+    .account-grid{margin-top:12px}
+    .account-grid .grid-empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:34px 16px;border:1px dashed var(--line);border-radius:20px;line-height:1.9;margin:0}
+    .account-edit-toggle{width:100%;margin-top:24px;min-height:54px}
+    .account-edit-toggle .chev{transition:transform .18s}
+    .account-edit-toggle.open .chev{transform:rotate(180deg)}
+    .account-edit{margin-top:12px}
+    .account-edit label{display:block;font-weight:800;font-size:15px;margin:14px 2px 2px}
+    .account-edit label:first-child{margin-top:0}
+    .account-edit .btn{width:100%;margin-top:12px;min-height:52px}
+    .logout-quiet{display:block;width:100%;margin-top:20px;padding:15px;background:none;border:0;color:#ff8a80;font-weight:800;font-size:16px}
+
     /* Chats page */
     .conversation{width:100%;text-align:right;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:15px;margin:0 0 9px;display:flex;align-items:center;gap:12px}
     .conversation .avatar{width:48px;height:48px;font-size:19px;border-width:2px;box-shadow:none}
@@ -378,7 +408,7 @@
         </div>
         <button class="rules-btn" id="rulesBtn" type="button" aria-label="قوانين الموقع" title="قوانين الموقع">!</button>
       </div>
-      <div class="card">
+      <div class="card" id="loginCard">
         <div id="loginForm">
           <div class="tabs">
             <button id="loginTab" class="active" type="button">تسجيل الدخول</button>
@@ -392,30 +422,38 @@
           <button class="btn primary" id="loginBtn" type="button" style="width:100%;margin-top:7px">تسجيل الدخول</button>
           <p class="muted" id="authNote">أي شخص يقدر يسوي حساب. وتقدر تكمل كـ Guest بدون حساب.</p>
         </div>
-        <div id="ownerSettings" class="hidden">
-          <div class="account-avatar" id="accountAvatar">O</div>
+      </div>
+      <div id="ownerSettings" class="hidden">
+        <div class="account-cover" id="accountCover">
+          <span class="account-cover-hint hidden" id="accountCoverHint">أضف بانر لصفحتك من القلم</span>
+          <button class="cover-edit" id="accountCoverBtn" type="button" aria-label="تغيير البانر" title="تغيير البانر"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
+        </div>
+        <div class="account-id">
+          <div class="account-avatar-wrap">
+            <div class="account-avatar" id="accountAvatar">O</div>
+            <button class="avatar-edit" id="avatarBtn" type="button" aria-label="تغيير صورتي" title="تغيير صورتي"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.6"/><path d="M8.5 6l1.2-2h4.6L15.5 6"/></svg></button>
+          </div>
           <div class="account-name" id="accountName">حسابك</div>
+          <div class="account-handle" id="accountHandle"></div>
           <div class="account-sub" id="accountSub">مسجل دخولك</div>
+        </div>
+        <button class="btn primary account-view-btn" id="viewMyPageBtn" type="button">عرض صفحتي</button>
+        <div class="account-photos-head">
+          <h3>صوري المنشورة</h3>
+          <span id="accountPhotosCount"></span>
+        </div>
+        <div class="profile-grid account-grid" id="accountGrid"></div>
+        <button class="btn account-edit-toggle" id="editAccountBtn" type="button" aria-expanded="false">تعديل الحساب <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div id="editAccountBox" class="hidden card account-edit">
+          <label for="displayNameInput">الاسم الظاهر</label>
           <input class="field" id="displayNameInput" maxlength="40" placeholder="الاسم الظاهر">
+          <button class="btn" id="saveProfileBtn" type="button">حفظ الاسم</button>
+          <label for="usernameInput">اسم المستخدم</label>
           <div class="username-wrap"><span>@</span><input id="usernameInput" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="username"></div>
           <p class="username-status" id="usernameStatus">اسمك الفريد من 3 إلى 24 حرفًا أو رقمًا، ويصير رابط ملفك.</p>
-          <div class="stack">
-            <button class="btn" id="avatarBtn" type="button">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.6"/><path d="M8.5 6l1.2-2h4.6L15.5 6"/></svg>
-              تغيير صورتي
-            </button>
-            <button class="btn" id="accountCoverBtn" type="button">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/></svg>
-              تغيير صورة الغلاف
-            </button>
-            <button class="btn primary" id="saveProfileBtn" type="button">حفظ الاسم</button>
-            <button class="btn" id="saveUsernameBtn" type="button">حجز الـ username</button>
-            <button class="btn" id="logoutBtn" type="button">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
-              تسجيل الخروج
-            </button>
-          </div>
+          <button class="btn" id="saveUsernameBtn" type="button">حجز الـ username</button>
         </div>
+        <button class="logout-quiet" id="logoutBtn" type="button">تسجيل الخروج</button>
       </div>
     </section>
   </main>
@@ -584,6 +622,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=33"></script>
+  <script src="app.js?v=34"></script>
 </body>
 </html>
