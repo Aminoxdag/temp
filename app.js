@@ -714,7 +714,7 @@
     if (owner && owner.id !== me.id && !byId.has(owner.id)) byId.set(owner.id, owner);
 
     const list = $("conversationList");
-    list.innerHTML = convResult.data?.length ? "" : `<p class="muted">لا توجد محادثات خاصة بعد. اختر أي عضو تحت وابدأ معه.</p>`;
+    list.innerHTML = convResult.data?.length ? "" : `<p class="muted">لا توجد محادثات خاصة بعد. اضغط صورة أي عضو في الصور أو الأعضاء وابدأ معه.</p>`;
     for (const conversation of convResult.data || []) {
       const otherId = conversation.guest_id === me.id ? conversation.owner_id : conversation.guest_id;
       const other = byId.get(otherId) || { id: otherId, display_name: guestName(otherId) };
@@ -733,13 +733,6 @@
       list.appendChild(row);
     }
 
-    const peopleList = $("peopleList");
-    peopleList.innerHTML = people.length ? "" : `<p class="muted">لا يوجد أعضاء بعد.</p>`;
-    for (const person of people) {
-      peopleList.appendChild(personRow(person,
-        onlineIds.has(person.id) ? "متصل الآن" : person.last_seen ? `آخر ظهور ${relTime(person.last_seen)}` : "اضغط للمراسلة",
-        () => openProfile(person)));
-    }
   }
 
   async function loadGroup() {
