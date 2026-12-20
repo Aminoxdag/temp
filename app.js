@@ -1188,7 +1188,8 @@
   const profileParam = new URLSearchParams(location.search).get("u");
   const pathMatch = location.pathname.match(/^\/@?([a-z0-9._]{3,24})\/?$/i);
   const profileMatch = profileParam ? [null, profileParam]
-    : (pathMatch && !RESERVED_USERNAMES.has(pathMatch[1].toLowerCase()) ? pathMatch : null);
+    : (pathMatch && (pathMatch[1].toLowerCase() === "kttatsa"
+        || !RESERVED_USERNAMES.has(pathMatch[1].toLowerCase())) ? pathMatch : null);
   if (profileMatch) {
     const waitProfile = setInterval(() => {
       if (db && me) { clearInterval(waitProfile); openProfileByUsername(profileMatch[1].toLowerCase()); }
