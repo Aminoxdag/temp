@@ -844,7 +844,10 @@
     }
     if (name === "photos") loadFeed();
   }
-  document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => showPage(item.dataset.page));
+  document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => {
+    if (location.pathname !== "/") history.pushState({}, "", "/");
+    showPage(item.dataset.page);
+  });
 
   // One-time 18+ gate per browser.
   if (!localStorage.getItem("ooi-age-ok-v1")) $("ageGate").classList.add("show");
@@ -1121,54 +1124,60 @@
   async function openProfileByUsername(username) {
     if (!db) return;
     const { data: profile } = await db.from("profiles")
-      .select("id,display_name,avatar_url,is_owner,username")
+      .select("id,display_name,avatar_url,is_owner,username,last_seen")
       .ilike("username", username).limit(1).maybeSingle();
-    if (!profile) return toast("ما لقينا عضو بهذا الاسم");
-    openProfile(profile);
+    if (!profile) { toast("ما لقينا عضو بهذا الاسم"); showPage("home"); return; }
+    openProfile(profile, false);
   }
-  async function openProfile(profile) {
+  async function openProfile(profile, push = true) {
     if (!db || !profile?.id) return;
     if (!profile.username && profile.id !== me?.id) {
       const { data } = await db.from("profiles")
-        .select("id,display_name,avatar_url,is_owner,username").eq("id", profile.id).maybeSingle();
+        .select("id,display_name,avatar_url,is_owner,username,last_seen").eq("id", profile.id).maybeSingle();
       if (data) profile = data;
     }
     if (profile.id === me?.id && myProfile) profile = myProfile;
     profileTarget = profile;
-    setAvatar($("profileAvatar"), profile, "?");
-    $("profileName").innerHTML = profile.is_owner
+    if (push && profile.username) history.pushState({ profile: profile.username }, "", `/@${profile.username}`);
+    setAvatar($("profilePageAvatar"), profile, "?");
+    $("profilePageName").innerHTML = profile.is_owner
       ? `<span class="owner-name">${esc(profile.display_name || "عضو")}</span> <span class="owner-badge">Owner</span>`
       : esc(profile.display_name || "عضو");
-    $("profileHandle").textContent = profile.username ? `@${profile.username}` : "بدون اسم مستخدم بعد";
+    $("profilePageHandle").textContent = profile.username ? `@${profile.username}` : "بدون اسم مستخدم بعد";
+    $("profilePageStatus").textContent = onlineIds.has(profile.id) ? "متصل الآن"
+      : profile.last_seen ? `آخر ظهور ${relTime(profile.last_seen)}` : "";
     const isMine = profile.id === me?.id && isPermanent();
-    $("profileMessageBtn").classList.toggle("hidden", profile.id === me?.id);
-    $("profileEditBtn").classList.toggle("hidden", !isMine);
-    $("profileEditBox").classList.add("hidden");
+    $("profilePageMessageBtn").classList.toggle("hidden", profile.id === me?.id);
+    $("profilePageEditBtn").classList.toggle("hidden", !isMine);
+    $("profilePageEditBox").classList.add("hidden");
     if (isMine) {
-      $("profileNameInput").value = profile.display_name || "";
-      $("profileUsernameInput").value = profile.username || "";
-      $("profileUsernameStatus").textContent = "";
+      $("profilePageNameInput").value = profile.display_name || "";
+      $("profilePageUsernameInput").value = profile.username || "";
+      $("profilePageUsernameStatus").textContent = "";
     }
-    $("profileGrid").innerHTML = "";
-    $("profileSheet").classList.add("show");
+    $("profilePageGrid").innerHTML = `<p class="muted">جارٍ تحميل الصور…</p>`;
+    showPage("profile");
     const { data: mine } = await db.from("posts").select("id,image_path,thumb_path")
       .eq("author_id", profile.id).eq("status", "visible")
-      .order("created_at", { ascending: false }).limit(30);
-    $("profileGrid").innerHTML = (mine || []).map((post) =>
+      .order("created_at", { ascending: false }).limit(60);
+    if (profileTarget?.id !== profile.id) return;
+    $("profilePageGrid").innerHTML = (mine || []).map((post) =>
       `<img loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة العضو">`).join("")
       || `<p class="muted">ما نشر صور بعد</p>`;
   }
-  $("profileClose").onclick = () => $("profileSheet").classList.remove("show");
-  $("profileSheet").addEventListener("click", (event) => {
-    if (event.target === $("profileSheet")) $("profileSheet").classList.remove("show");
+  $("profileBackBtn").onclick = () => {
+    if (history.state?.profile) history.back();
+    else { history.pushState({}, "", "/"); showPage("home"); }
+  };
+  $("profilePageGrid").addEventListener("click", (event) => {
     const img = event.target.closest("img[data-full]");
     if (img) openViewer(img.dataset.full);
   });
-  $("profileEditBtn").onclick = () => $("profileEditBox").classList.toggle("hidden");
-  $("profileAvatarBtn").onclick = () => $("avatarFile").click();
-  $("profileSaveBtn").onclick = async () => {
-    const displayName = $("profileNameInput").value.trim();
-    const value = cleanUsername($("profileUsernameInput").value);
+  $("profilePageEditBtn").onclick = () => $("profilePageEditBox").classList.toggle("hidden");
+  $("profilePageAvatarBtn").onclick = () => $("avatarFile").click();
+  $("profilePageSaveBtn").onclick = async () => {
+    const displayName = $("profilePageNameInput").value.trim();
+    const value = cleanUsername($("profilePageUsernameInput").value);
     if (!displayName) return toast("اكتب الاسم الظاهر");
     const problem = usernameError(value);
     if (problem) return toast(problem);
@@ -1178,18 +1187,20 @@
     if (error) return toast(/duplicate|unique/i.test(error.message || "")
       ? "اسم المستخدم مأخوذ، اختر اسمًا ثانيًا" : "تعذر حفظ التعديلات");
     myProfile = data; if (data.is_owner) { owner = data; renderOwner(); }
-    renderAccount(); loadFeed(); openProfile(data);
+    renderAccount(); loadFeed();
+    history.replaceState({ profile: data.username }, "", `/@${data.username}`);
+    openProfile(data, false);
     toast("حُفظت صفحتك الشخصية");
   };
-  $("profileMessageBtn").onclick = () => {
-    $("profileSheet").classList.remove("show");
+  $("profilePageMessageBtn").onclick = () => {
     if (profileTarget) openDmWith(profileTarget);
   };
-  const profileParam = new URLSearchParams(location.search).get("u");
-  const pathMatch = location.pathname.match(/^\/@?([a-z0-9._]{3,24})\/?$/i);
-  const profileMatch = profileParam ? [null, profileParam]
-    : (pathMatch && (pathMatch[1].toLowerCase() === "kttatsa"
-        || !RESERVED_USERNAMES.has(pathMatch[1].toLowerCase())) ? pathMatch : null);
+  window.addEventListener("popstate", () => {
+    const match = location.pathname.match(/^\/@([a-z0-9._]{3,24})\/?$/i);
+    if (match) openProfileByUsername(match[1].toLowerCase());
+    else showPage("home");
+  });
+  const profileMatch = location.pathname.match(/^\/@([a-z0-9._]{3,24})\/?$/i);
   if (profileMatch) {
     const waitProfile = setInterval(() => {
       if (db && me) { clearInterval(waitProfile); openProfileByUsername(profileMatch[1].toLowerCase()); }

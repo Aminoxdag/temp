@@ -108,6 +108,12 @@
     .handle{color:var(--muted);font-size:13px;direction:ltr;unicode-bidi:embed}
     .profile-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:16px}
     .profile-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;cursor:pointer}
+    .profile-page-head{text-align:center;padding:18px 0 6px}
+    .profile-page-head .account-avatar{width:118px;height:118px;font-size:44px;margin:0 auto 12px}
+    .profile-page-head h2{margin:0;font-size:27px}
+    .profile-actions{display:flex;gap:10px;margin:18px 0 6px}
+    .profile-actions .btn{flex:1}
+    .back-btn{background:none;border:0;color:var(--accent);font-weight:800;font-size:16px;cursor:pointer;padding:8px 2px}
     @keyframes spin{to{transform:rotate(360deg)}}
     .post-avatar img{width:100%;height:100%;object-fit:cover}
     .post-avatar.owner-ring{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,214,10,.25)}
@@ -318,6 +324,31 @@
     </section>
 
     <!-- Account -->
+    <section class="page" id="page-profile">
+      <button class="back-btn" id="profileBackBtn" type="button">‹ رجوع</button>
+      <div class="profile-page-head">
+        <div class="account-avatar" id="profilePageAvatar">?</div>
+        <h2 id="profilePageName">عضو</h2>
+        <p class="handle" id="profilePageHandle" style="font-size:16px;margin:4px 0">@username</p>
+        <p class="muted" id="profilePageStatus" style="margin:0"></p>
+      </div>
+      <div class="profile-actions">
+        <button class="btn primary" id="profilePageMessageBtn" type="button">إرسال رسالة خاصة</button>
+        <button class="btn hidden" id="profilePageEditBtn" type="button">تعديل صفحتي</button>
+      </div>
+      <div id="profilePageEditBox" class="hidden card" style="margin-top:12px">
+        <input class="field" id="profilePageNameInput" maxlength="40" placeholder="الاسم الظاهر">
+        <div class="username-wrap"><span>@</span><input id="profilePageUsernameInput" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="username"></div>
+        <p class="username-status" id="profilePageUsernameStatus"></p>
+        <div class="stack" style="margin-top:10px">
+          <button class="btn" id="profilePageAvatarBtn" type="button">تغيير صورتي</button>
+          <button class="btn primary" id="profilePageSaveBtn" type="button">حفظ التعديلات</button>
+        </div>
+      </div>
+      <h3 style="margin:22px 2px 4px">صور منشورة</h3>
+      <div class="profile-grid" id="profilePageGrid"></div>
+    </section>
+
     <section class="page" id="page-account">
       <div class="page-head">
         <div>
@@ -523,6 +554,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=27p"></script>
+  <script src="app.js?v=28p"></script>
 </body>
 </html>
