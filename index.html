@@ -114,6 +114,11 @@
     .profile-actions{display:flex;gap:10px;margin:18px 0 6px}
     .profile-actions .btn{flex:1}
     .back-btn{background:none;border:0;color:var(--accent);font-weight:800;font-size:16px;cursor:pointer;padding:8px 2px}
+    .profile-cover{position:relative;height:190px;margin:-8px -16px 0;border-radius:0 0 28px 28px;overflow:hidden;background:linear-gradient(160deg,#26262e,#101014)}
+    .profile-cover img{width:100%;height:100%;object-fit:cover;display:block}
+    .profile-cover::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(7,7,8,.18) 0%,rgba(7,7,8,0) 38%,rgba(7,7,8,.55) 72%,var(--bg) 100%)}
+    .profile-page-head{position:relative;margin-top:-62px}
+    .profile-page-head .account-avatar{border:4px solid var(--bg);box-shadow:0 10px 30px rgba(0,0,0,.55)}
     @keyframes spin{to{transform:rotate(360deg)}}
     .post-avatar img{width:100%;height:100%;object-fit:cover}
     .post-avatar.owner-ring{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,214,10,.25)}
@@ -326,6 +331,7 @@
     <!-- Account -->
     <section class="page" id="page-profile">
       <button class="back-btn" id="profileBackBtn" type="button">‹ رجوع</button>
+      <div class="profile-cover" id="profileCover"></div>
       <div class="profile-page-head">
         <div class="account-avatar" id="profilePageAvatar">?</div>
         <h2 id="profilePageName">عضو</h2>
@@ -342,6 +348,7 @@
         <p class="username-status" id="profilePageUsernameStatus"></p>
         <div class="stack" style="margin-top:10px">
           <button class="btn" id="profilePageAvatarBtn" type="button">تغيير صورتي</button>
+          <button class="btn" id="profilePageCoverBtn" type="button">تغيير صورة الغلاف</button>
           <button class="btn primary" id="profilePageSaveBtn" type="button">حفظ التعديلات</button>
         </div>
       </div>
@@ -422,6 +429,7 @@
   <input class="hidden" id="chatFile" type="file" accept="image/*">
   <input class="hidden" id="groupFile" type="file" accept="image/*">
   <input class="hidden" id="avatarFile" type="file" accept="image/*">
+  <input class="hidden" id="coverFile" type="file" accept="image/*">
 
   <div class="sheet" id="publishSheet" role="dialog" aria-modal="true">
     <div class="sheet-card">
@@ -554,6 +562,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=28p"></script>
+  <script src="app.js?v=29p"></script>
 </body>
 </html>

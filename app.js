@@ -1124,7 +1124,7 @@
   async function openProfileByUsername(username) {
     if (!db) return;
     const { data: profile } = await db.from("profiles")
-      .select("id,display_name,avatar_url,is_owner,username,last_seen")
+      .select("id,display_name,avatar_url,is_owner,username,last_seen,cover_url")
       .ilike("username", username).limit(1).maybeSingle();
     if (!profile) { toast("ما لقينا عضو بهذا الاسم"); showPage("home"); return; }
     openProfile(profile, false);
@@ -1133,13 +1133,15 @@
     if (!db || !profile?.id) return;
     if (!profile.username && profile.id !== me?.id) {
       const { data } = await db.from("profiles")
-        .select("id,display_name,avatar_url,is_owner,username,last_seen").eq("id", profile.id).maybeSingle();
+        .select("id,display_name,avatar_url,is_owner,username,last_seen,cover_url").eq("id", profile.id).maybeSingle();
       if (data) profile = data;
     }
     if (profile.id === me?.id && myProfile) profile = myProfile;
     profileTarget = profile;
     if (push && profile.username) history.pushState({ profile: profile.username }, "", `/@${profile.username}`);
     setAvatar($("profilePageAvatar"), profile, "?");
+    $("profileCover").innerHTML = profile.cover_url
+      ? `<img src="${esc(profile.cover_url)}" alt="">` : "";
     $("profilePageName").innerHTML = profile.is_owner
       ? `<span class="owner-name">${esc(profile.display_name || "عضو")}</span> <span class="owner-badge">Owner</span>`
       : esc(profile.display_name || "عضو");
@@ -1175,6 +1177,31 @@
   });
   $("profilePageEditBtn").onclick = () => $("profilePageEditBox").classList.toggle("hidden");
   $("profilePageAvatarBtn").onclick = () => $("avatarFile").click();
+  $("profilePageCoverBtn").onclick = () => $("coverFile").click();
+  $("coverFile").onchange = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      toast("جارٍ رفع الغلاف…");
+      const blob = await compressImage(file, 1600, 0.84);
+      let coverUrl;
+      try {
+        coverUrl = (await uploadPublicImage(blob, `${crypto.randomUUID()}.webp`)).url;
+      } catch (uploadError) {
+        const path = `${me.id}/cover-${crypto.randomUUID()}.webp`;
+        const uploaded = await db.storage.from("public-posts").upload(path, blob, { contentType: "image/webp" });
+        if (uploaded.error) throw uploaded.error;
+        coverUrl = publicUrl(path);
+      }
+      const { data, error } = await db.from("profiles").update({ cover_url: coverUrl })
+        .eq("id", me.id).select("*").single();
+      if (error) throw error;
+      myProfile = data; if (data.is_owner) owner = data;
+      openProfile(data, false);
+      toast("تغيّرت صورة الغلاف");
+    } catch (error) { toast(error.message || "تعذر رفع الغلاف"); }
+  };
   $("profilePageSaveBtn").onclick = async () => {
     const displayName = $("profilePageNameInput").value.trim();
     const value = cleanUsername($("profilePageUsernameInput").value);
