@@ -20,6 +20,9 @@
   const profileCache = new Map();
   let unreadDm = 0;
   const onlineIds = new Set();
+  let reactions = [];
+  const PRESET_REACTIONS = ["😵‍💫", "🐽", "❤️"];
+  const PICKER_EMOJIS = ["😍","🔥","😂","🥵","👏","😮","🤤","💋","🍑","👀","😈","💯"];
   let unreadGroup = 0;
 
   const toast = (text) => {
@@ -143,7 +146,48 @@
         ${!mine ? `<button class="icon-btn" data-report="${post.id}" title="إبلاغ" aria-label="إبلاغ">${ICONS.flag}</button>` : ""}
       </div>
       ${post.caption ? `<div class="caption">${esc(post.caption)}</div>` : ""}
+      ${reactionsHtml(post.id)}
     </article>`;
+  }
+
+  function reactionsHtml(postId) {
+    const mine = new Set(reactions.filter((r) => r.post_id === postId && r.user_id === me?.id).map((r) => r.emoji));
+    const counts = new Map();
+    for (const r of reactions) {
+      if (r.post_id === postId) counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1);
+    }
+    const emojis = [...PRESET_REACTIONS, ...[...counts.keys()].filter((e) => !PRESET_REACTIONS.includes(e))];
+    const chips = emojis.map((emoji) => {
+      const count = counts.get(emoji) || 0;
+      return `<button class="reaction-chip${mine.has(emoji) ? " mine" : ""}" data-react="${postId}" data-emoji="${esc(emoji)}" type="button">${esc(emoji)}${count ? `<b>${count}</b>` : ""}</button>`;
+    }).join("");
+    const picker = PICKER_EMOJIS.map((emoji) =>
+      `<button data-react="${postId}" data-emoji="${emoji}" type="button">${emoji}</button>`).join("");
+    return `<div class="reactions">${chips}<button class="reaction-chip add" data-picker="${postId}" type="button" aria-label="إضافة تفاعل">+</button></div>
+      <div class="emoji-picker" id="picker-${postId}">${picker}
+        <div class="custom-emoji">
+          <input id="custom-${postId}" maxlength="16" placeholder="حط أي إيموجي ثاني هنا">
+          <button data-custom="${postId}" type="button">أضف</button>
+        </div>
+      </div>`;
+  }
+
+  async function toggleReaction(postId, emoji) {
+    if (!requireReady() || !emoji) return;
+    const existing = reactions.find((r) => r.post_id === postId && r.user_id === me.id && r.emoji === emoji);
+    if (existing) {
+      reactions = reactions.filter((r) => r !== existing);
+      renderFeed();
+      const { error } = await db.from("reactions").delete()
+        .eq("post_id", postId).eq("user_id", me.id).eq("emoji", emoji);
+      if (error) { toast("تعذر إلغاء التفاعل"); loadFeed(); }
+    } else {
+      reactions = [...reactions, { post_id: postId, user_id: me.id, emoji }];
+      renderFeed();
+      const { error } = await db.from("reactions")
+        .insert({ post_id: postId, user_id: me.id, emoji });
+      if (error) { toast("تعذر إضافة التفاعل"); loadFeed(); }
+    }
   }
 
   function renderFeed() {
@@ -173,6 +217,12 @@
       return;
     }
     posts = data || [];
+    if (posts.length) {
+      const { data: reactionData } = await db.from("reactions")
+        .select("post_id,user_id,emoji")
+        .in("post_id", posts.map((post) => post.id));
+      reactions = reactionData || [];
+    } else reactions = [];
     renderFeed();
   }
 
@@ -256,6 +306,10 @@
             if ($("page-chats").classList.contains("active")) loadPrivate();
           }
         }
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "reactions" }, async () => {
+        if ($("page-photos").classList.contains("active")
+            && !document.querySelector(".emoji-picker.show")) loadFeed();
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "group_messages" }, async (payload) => {
         const viewingGroup = $("page-chats").classList.contains("active")
@@ -872,6 +926,20 @@
     const img = event.target.closest("img.main");
     if (img) openViewer(img.dataset.full);
     const btn = event.target.closest("button");
+    if (btn?.dataset?.react) { toggleReaction(btn.dataset.react, btn.dataset.emoji); return; }
+    if (btn?.dataset?.picker) {
+      $(`picker-${btn.dataset.picker}`)?.classList.toggle("show");
+      return;
+    }
+    if (btn?.dataset?.custom) {
+      const input = $(`custom-${btn.dataset.custom}`);
+      // Keep a single emoji grapheme cluster (flags/ZWJ sequences included).
+      const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      const first = [...segmenter.segment(input?.value.trim() || "")][0]?.segment || "";
+      if (first) toggleReaction(btn.dataset.custom, first);
+      else toast("اكتب إيموجي أولًا");
+      return;
+    }
     const blockId = btn?.dataset?.block;
     const reportId = btn?.dataset?.report;
     const deleteId = btn?.dataset?.deleteMine;

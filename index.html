@@ -81,6 +81,18 @@
     .post-avatar{width:44px;height:44px;border-radius:50%;background:var(--panel3);display:grid;place-items:center;font-weight:800;overflow:hidden;flex:0 0 auto;border:2px solid var(--line);position:relative}
     .online-dot{position:absolute;bottom:1px;inset-inline-end:1px;width:13px;height:13px;border-radius:50%;background:#22c55e;border:2.5px solid var(--bg);z-index:2}
     .spin svg{animation:spin .8s linear infinite}
+    .reactions{display:flex;flex-wrap:wrap;gap:7px;padding:0 14px 14px;direction:ltr;justify-content:flex-end}
+    .reaction-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:999px;padding:5px 11px;font-size:16px;cursor:pointer;min-height:36px}
+    .reaction-chip b{font-size:13px;color:var(--muted)}
+    .reaction-chip.mine{border-color:var(--accent);background:rgba(245,197,66,.16)}
+    .reaction-chip.mine b{color:var(--accent)}
+    .reaction-chip.add{font-weight:800;color:var(--muted);padding:5px 13px}
+    .emoji-picker{display:none;flex-wrap:wrap;gap:4px;padding:0 14px 14px;direction:ltr;justify-content:flex-end}
+    .emoji-picker.show{display:flex}
+    .emoji-picker button{border:0;background:var(--panel2);border-radius:12px;font-size:22px;width:44px;height:44px;cursor:pointer}
+    .emoji-picker .custom-emoji{display:flex;gap:6px;width:100%;direction:rtl}
+    .emoji-picker input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px 12px;font-size:16px;min-width:0}
+    .emoji-picker .custom-emoji button{width:auto;padding:0 16px;font-size:14px;font-weight:800;color:var(--accent)}
     @keyframes spin{to{transform:rotate(360deg)}}
     .post-avatar img{width:100%;height:100%;object-fit:cover}
     .post-avatar.owner-ring{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,214,10,.25)}
@@ -224,7 +236,7 @@
         <span class="ring">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.6"/><path d="M8.5 6l1.2-2h4.6L15.5 6"/></svg>
         </span>
-        <b>أرسل لي صورة خاصة</b>
+        <b>ارسل صورة مشهورتك</b>
         <span>اضغط هنا واختر صورة من جهازك،<br>توصلني وحدي وتفتح بيننا محادثة خاصة فورًا</span>
       </button>
       <p class="home-note">صورك الخاصة ما تظهر لأي أحد غيري.<br>والصور العامة تلقاها في صفحة «الصور» تحت.</p>
@@ -433,6 +445,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>

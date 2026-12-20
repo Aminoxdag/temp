@@ -476,3 +476,27 @@ notify pgrst, 'reload schema';
 -- Guest marker so the members list can hide offline guests (2026-12-20).
 alter table public.profiles add column if not exists is_guest boolean not null default false;
 update public.profiles set is_guest = true where display_name like 'Guest%';
+
+-- Emoji reactions on public posts (2026-12-20), Telegram-style counts.
+create table if not exists public.reactions (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.posts(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  emoji text not null check (char_length(emoji) between 1 and 16),
+  created_at timestamptz not null default now(),
+  unique (post_id, user_id, emoji)
+);
+create index if not exists reactions_post_idx on public.reactions (post_id);
+alter table public.reactions enable row level security;
+grant select, insert, delete on public.reactions to authenticated;
+drop policy if exists "members read reactions" on public.reactions;
+create policy "members read reactions" on public.reactions for select to authenticated using (true);
+drop policy if exists "members add own reactions" on public.reactions;
+create policy "members add own reactions" on public.reactions for insert to authenticated
+  with check (user_id = auth.uid() and not public.is_blocked());
+drop policy if exists "own or owner deletes reactions" on public.reactions;
+create policy "own or owner deletes reactions" on public.reactions for delete to authenticated
+  using (user_id = auth.uid() or public.is_owner());
+do $$ begin
+  alter publication supabase_realtime add table public.reactions;
+exception when duplicate_object then null; end $$;
