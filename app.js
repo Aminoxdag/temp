@@ -58,11 +58,11 @@
       },
       body: form
     });
-    const url = (await response.text()).trim();
-    if (!response.ok || !/^https:\/\/[^\s]+\.(webp|jpe?g|png|gif)$/i.test(url)) {
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.url || !data?.thumb) {
       throw new Error("تعذر رفع الصورة");
     }
-    return url;
+    return data;
   }
 
   function setAvatar(el, profile, fallback = "O") {
@@ -303,10 +303,9 @@
       let imagePath;
       let thumbPath;
       try {
-        [imagePath, thumbPath] = await Promise.all([
-          uploadPublicImage(main, `${id}.webp`),
-          uploadPublicImage(thumb, `${id}-thumb.webp`)
-        ]);
+        const uploaded = await uploadPublicImage(main, `${id}.webp`);
+        imagePath = uploaded.url;
+        thumbPath = uploaded.thumb;
       } catch (uploadError) {
         console.warn(uploadError);
         imagePath = `${me.id}/${id}.webp`;
