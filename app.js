@@ -139,8 +139,10 @@
     return `<article class="post" data-post="${post.id}">
       <img class="main" loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة منشورة">
       <div class="post-meta">
-        <span class="post-avatar${author.is_owner ? " owner-ring" : ""}">${author.avatar_url ? `<img src="${esc(author.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
-        <div class="who"><b>${author.is_owner ? `<span class="owner-name">${esc(name)}</span><span class="owner-badge">Owner</span>` : esc(name)}</b><span>${relTime(post.created_at)}</span></div>
+        <button class="author-link" data-author="${post.author_id}" type="button" aria-label="مراسلة ${esc(name)} خاصة">
+          <span class="post-avatar${author.is_owner ? " owner-ring" : ""}">${author.avatar_url ? `<img src="${esc(author.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
+          <span class="who"><b>${author.is_owner ? `<span class="owner-name">${esc(name)}</span><span class="owner-badge">Owner</span>` : esc(name)}</b><span>${relTime(post.created_at)}</span></span>
+        </button>
         ${canModerate && !mine ? `<button class="icon-btn danger" data-block="${post.author_id}" title="حظر الناشر" aria-label="حظر الناشر">${ICONS.ban}</button>` : ""}
         ${mine || canModerate ? `<button class="icon-btn danger" data-delete-mine="${post.id}" title="حذف الصورة" aria-label="حذف الصورة">${ICONS.trash}</button>` : ""}
         ${!mine ? `<button class="icon-btn" data-report="${post.id}" title="إبلاغ" aria-label="إبلاغ">${ICONS.flag}</button>` : ""}
@@ -451,8 +453,14 @@
     if (!data) {
       const result = await db.from("conversations")
         .insert({ guest_id: me.id, owner_id: otherId }).select("*").single();
-      if (result.error) throw result.error;
-      data = result.data;
+      if (result.error) {
+        // Another tap/device may have created it first: fetch and reuse it.
+        const retry = await db.from("conversations").select("*")
+          .or(`and(guest_id.eq.${me.id},owner_id.eq.${otherId}),and(guest_id.eq.${otherId},owner_id.eq.${me.id})`)
+          .limit(1).maybeSingle();
+        if (!retry.data) throw new Error("تعذر فتح المحادثة، حاول مرة ثانية");
+        data = retry.data;
+      } else data = result.data;
     }
     return data;
   }
@@ -931,6 +939,13 @@
     const img = event.target.closest("img.main");
     if (img) openViewer(img.dataset.full);
     const btn = event.target.closest("button");
+    if (btn?.dataset?.author) {
+      const post = posts.find((item) => item.author_id === btn.dataset.author);
+      if (post && post.author_id !== me?.id) {
+        openDmWith({ id: post.author_id, ...(post.author || {}) });
+      }
+      return;
+    }
     if (btn?.dataset?.react) { toggleReaction(btn.dataset.react, btn.dataset.emoji); return; }
     if (btn?.dataset?.picker) {
       $(`picker-${btn.dataset.picker}`)?.classList.toggle("show");

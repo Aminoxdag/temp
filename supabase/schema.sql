@@ -500,3 +500,9 @@ create policy "own or owner deletes reactions" on public.reactions for delete to
 do $$ begin
   alter publication supabase_realtime add table public.reactions;
 exception when duplicate_object then null; end $$;
+
+-- Member-to-member conversations: drop the legacy one-conversation-per-guest
+-- constraint, keep one conversation per pair of members (2026-12-20).
+alter table public.conversations drop constraint if exists conversations_guest_id_key;
+create unique index if not exists conversations_pair_unique_idx
+  on public.conversations (least(guest_id, owner_id), greatest(guest_id, owner_id));
