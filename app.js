@@ -79,6 +79,7 @@
       setAvatar($("ownerAvatar"), owner, "O");
     }
     $("ownerDot").classList.toggle("online", ownerOnline);
+    $("ownerPresence").classList.toggle("online", ownerOnline);
     $("ownerStatus").textContent = ownerOnline
       ? "متصل الآن"
       : owner?.last_seen
@@ -96,8 +97,14 @@
   function renderAccount() {
     const isOwner = Boolean(myProfile?.is_owner);
     const permanent = isPermanent();
-    $("accountBtn").textContent = permanent ? (myProfile?.display_name || "حسابي") : "تسجيل الدخول";
-    $("inboxBtn").classList.toggle("hidden", !isOwner);
+    $("guestChatBox").classList.toggle("hidden", isOwner);
+    $("conversationList").classList.toggle("hidden", !isOwner);
+    $("chatsSubtitle").textContent = isOwner ? "كل محادثاتك الخاصة" : "محادثتك الخاصة مع صاحب الموقع";
+    if (permanent) {
+      setAvatar($("accountAvatar"), myProfile, "O");
+      $("accountName").textContent = myProfile?.display_name || "حسابك";
+      $("accountSub").textContent = isOwner ? "صاحب الموقع • متصل الآن" : "مسجل دخولك";
+    }
     $("loginForm").classList.toggle("hidden", permanent);
     $("ownerSettings").classList.toggle("hidden", !permanent);
     $("loginTitle").textContent = permanent
@@ -119,6 +126,12 @@
     renderAccount();
   }
 
+  const ICONS = {
+    trash: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>',
+    flag: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/></svg>',
+    ban: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>'
+  };
+
   function postCard(post) {
     const author = post.author || {};
     const name = author.display_name || guestName(post.author_id);
@@ -128,9 +141,9 @@
       <img class="main" loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة منشورة">
       <div class="post-meta">
         <div class="who"><b>${esc(name)}${author.is_owner ? " • صاحب الموقع" : ""}</b><span>${relTime(post.created_at)}</span></div>
-        ${canModerate ? `<button class="icon-btn" data-hide="${post.id}" title="إخفاء">🙈</button><button class="icon-btn" data-block="${post.author_id}" title="حظر الناشر">⛔</button>` : ""}
-        ${mine && !canModerate ? `<button class="icon-btn" data-delete-mine="${post.id}" title="حذف صورتي">🗑</button>` : ""}
-        ${!mine ? `<button class="icon-btn" data-report="${post.id}" title="إبلاغ">⚑</button>` : ""}
+        ${canModerate && !mine ? `<button class="icon-btn danger" data-block="${post.author_id}" title="حظر الناشر" aria-label="حظر الناشر">${ICONS.ban}</button>` : ""}
+        ${mine || canModerate ? `<button class="icon-btn danger" data-delete-mine="${post.id}" title="حذف الصورة" aria-label="حذف الصورة">${ICONS.trash}</button>` : ""}
+        ${!mine ? `<button class="icon-btn" data-report="${post.id}" title="إبلاغ" aria-label="إبلاغ">${ICONS.flag}</button>` : ""}
       </div>
       ${post.caption ? `<div class="caption">${esc(post.caption)}</div>` : ""}
     </article>`;
@@ -339,7 +352,7 @@
 
   async function ensureConversation() {
     if (!requireReady()) return null;
-    if (myProfile?.is_owner) { openInbox(); return null; }
+    if (myProfile?.is_owner) { showPage("chats"); return null; }
     if (!owner) { await loadOwner(); }
     if (!owner) { toast("حساب المالك غير مضبوط بعد"); return null; }
     let { data } = await db.from("conversations")
@@ -466,9 +479,8 @@
     $("inboxBadge").classList.toggle("hidden", !count);
   }
 
-  async function openInbox() {
-    if (!requireReady() || !myProfile?.is_owner) return;
-    openSheet("inboxSheet");
+  async function loadInbox() {
+    if (!db || !myProfile?.is_owner) return;
     // Fetch guests separately instead of an embed: the embed depends on the
     // foreign-key constraint name, which differs in databases repaired by hand.
     const { data, error } = await db.from("conversations")
@@ -490,8 +502,9 @@
     for (const conversation of data || []) {
       const btn = document.createElement("button");
       btn.className = "conversation";
-      btn.innerHTML = `<b>${esc(conversation.guest?.display_name || guestName(conversation.guest_id))}</b><span>${relTime(conversation.last_message_at || conversation.updated_at || conversation.created_at)}</span>`;
-      btn.onclick = () => { closeSheet("inboxSheet"); openChat(conversation, conversation.guest); };
+      const guest = conversation.guest || {};
+      btn.innerHTML = `<span class="avatar">${guest.avatar_url ? `<img src="${esc(guest.avatar_url)}" alt="">` : esc((guest.display_name || "G").slice(0, 1).toUpperCase())}</span><span class="grow"><b>${esc(guest.display_name || guestName(conversation.guest_id))}</b><span>${relTime(conversation.last_message_at || conversation.updated_at || conversation.created_at)}</span></span>`;
+      btn.onclick = () => openChat(conversation, conversation.guest);
       $("conversationList").appendChild(btn);
     }
   }
@@ -503,14 +516,32 @@
     if (event.target === sheet) sheet.classList.remove("show");
   }));
 
+  function showPage(name) {
+    document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === `page-${name}`));
+    document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.page === name));
+    window.scrollTo({ top: 0 });
+    if (name === "chats" && myProfile?.is_owner) loadInbox();
+    if (name === "photos") loadFeed();
+  }
+  document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => showPage(item.dataset.page));
+
+  // One-time 18+ gate per browser.
+  if (!localStorage.getItem("ooi-age-ok-v1")) $("ageGate").classList.add("show");
+  $("ageAgree").onclick = () => {
+    localStorage.setItem("ooi-age-ok-v1", "1");
+    $("ageGate").classList.remove("show");
+  };
+  $("ageLeave").onclick = () => {
+    document.querySelector(".gate-card").innerHTML = "<h2>هذا الموقع للبالغين فقط</h2><p class='lead'>لا يمكنك الدخول إذا كان عمرك أقل من 18 سنة.</p>";
+  };
+
   const choosePublic = () => { if (requireReady()) $("publicFile").click(); };
   const choosePrivate = () => {
     if (!requireReady()) return;
-    if (myProfile?.is_owner) return openInbox();
+    if (myProfile?.is_owner) return showPage("chats");
     $("privateFile").click();
   };
   $("publicBtn").onclick = choosePublic;
-  $("publicBtn2").onclick = choosePublic;
   $("privateBtn").onclick = choosePrivate;
   $("privateBtn2").onclick = choosePrivate;
   $("publicFile").onchange = (event) => {
@@ -528,7 +559,6 @@
   };
   $("confirmPublish").onclick = publishPublic;
   $("myChatBtn").onclick = openMyChat;
-  $("inboxBtn").onclick = openInbox;
   $("closeChat").onclick = closeChat;
   $("chatImageBtn").onclick = () => $("chatFile").click();
   $("chatFile").onchange = (event) => {
@@ -553,10 +583,11 @@
   function armConfirm(btn, label) {
     if (!btn) return true;
     if (btn.dataset.armed === "1") { delete btn.dataset.armed; return true; }
-    const original = btn.textContent;
+    const original = btn.innerHTML;
     btn.dataset.armed = "1";
+    btn.classList.add("armed");
     btn.textContent = label;
-    setTimeout(() => { if (btn.dataset.armed === "1") { delete btn.dataset.armed; btn.textContent = original; } }, 5000);
+    setTimeout(() => { if (btn.dataset.armed === "1") { delete btn.dataset.armed; btn.classList.remove("armed"); btn.innerHTML = original; } }, 5000);
     return false;
   }
 
@@ -572,6 +603,10 @@
     document.body.style.overflow = "";
   }
   $("viewer").addEventListener("click", closeViewer);
+  $("messages").addEventListener("click", (event) => {
+    const img = event.target.closest("img");
+    if (img) openViewer(img.src);
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeViewer();
   });
@@ -579,16 +614,11 @@
   $("feed").addEventListener("click", async (event) => {
     const img = event.target.closest("img.main");
     if (img) openViewer(img.dataset.full);
-    const hideId = event.target.dataset?.hide;
-    const blockId = event.target.dataset?.block;
-    const reportId = event.target.dataset?.report;
-    const deleteId = event.target.dataset?.deleteMine;
-    if (hideId) {
-      const { error } = await db.from("posts").update({ status: "hidden" }).eq("id", hideId);
-      toast(error ? "تعذر الإخفاء" : "أُخفيت الصورة");
-      loadFeed();
-    }
-    if (blockId && armConfirm(event.target, "اضغط مرة ثانية للحظر")) {
+    const btn = event.target.closest("button");
+    const blockId = btn?.dataset?.block;
+    const reportId = btn?.dataset?.report;
+    const deleteId = btn?.dataset?.deleteMine;
+    if (blockId && armConfirm(btn, "اضغط مرة ثانية للحظر")) {
       await db.from("profiles").update({ is_blocked: true }).eq("id", blockId);
       await db.from("posts").update({ status: "hidden" }).eq("author_id", blockId);
       toast("تم حظر الناشر");
@@ -598,17 +628,13 @@
       const { error } = await db.from("reports").insert({ post_id: reportId, reporter_id: me.id });
       toast(error ? "تعذر إرسال البلاغ" : "وصل البلاغ لصاحب الموقع");
     }
-    if (deleteId && armConfirm(event.target, "اضغط مرة ثانية للحذف")) {
+    if (deleteId && armConfirm(btn, "اضغط مرة ثانية للحذف")) {
       const { error } = await db.from("posts").delete().eq("id", deleteId);
       toast(error ? "تعذر الحذف" : "حُذفت الصورة");
       loadFeed();
     }
   });
 
-  $("accountBtn").onclick = () => {
-    if (!configured) return toast("باقي ربط Supabase أولًا");
-    openSheet("loginSheet");
-  };
   $("loginTab").onclick = () => setAuthMode("login");
   $("signupTab").onclick = () => setAuthMode("signup");
   $("loginBtn").onclick = async () => {
@@ -647,7 +673,7 @@
       await ensureProfile();
       await loadOwner();
       renderAccount();
-      closeSheet("loginSheet");
+      showPage("home");
       toast(myProfile?.is_owner
         ? "مرحبًا، أنت متصل الآن كصاحب الموقع"
         : `مرحبًا ${myProfile?.display_name || ""}`);
