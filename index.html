@@ -71,8 +71,8 @@
     .post-avatar{width:44px;height:44px;border-radius:50%;background:var(--panel3);display:grid;place-items:center;font-weight:800;overflow:hidden;flex:0 0 auto;border:2px solid var(--line)}
     .post-avatar img{width:100%;height:100%;object-fit:cover}
     .post-avatar.owner-ring{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,214,10,.25)}
-    .owner-name{color:var(--accent)}
-    .owner-badge{background:linear-gradient(145deg,var(--accent),var(--accent2));color:var(--accent-text);font-size:11px;font-weight:900;padding:2px 9px;border-radius:999px;letter-spacing:.4px}
+    .owner-name{color:var(--accent)!important}
+    .owner-badge{display:inline-block;width:fit-content;background:linear-gradient(145deg,var(--accent),var(--accent2));color:var(--accent-text)!important;font-size:11px;font-weight:900;padding:2px 9px;border-radius:999px;letter-spacing:.4px;vertical-align:middle}
     .who span,.caption{color:var(--muted)}
     .who span{font-size:13px}
     .caption{padding:0 14px 14px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
@@ -139,7 +139,8 @@
     .chat-head{padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;background:rgba(13,13,18,.96)}
     .chat-head .avatar{width:46px;height:46px;font-size:19px;border-width:2px;box-shadow:none}
     .chat-title{flex:1;min-width:0}
-    .chat-title b,.chat-title span{display:block}
+    .chat-title b{display:flex;align-items:center;gap:7px}
+    .chat-title span{display:block}
     .chat-title span{color:var(--muted);font-size:13px}
     .messages{flex:1;overflow:auto;padding:16px 12px;display:flex;flex-direction:column;gap:9px}
     .msg{max-width:82%;padding:10px 13px;border-radius:19px;background:var(--panel2);align-self:flex-start;line-height:1.55;word-break:break-word}
@@ -408,6 +409,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

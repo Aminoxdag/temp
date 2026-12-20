@@ -472,6 +472,8 @@
     currentConversation = null;
     if (chatChannel) db.removeChannel(chatChannel);
     chatChannel = null;
+    loadPrivate();
+    refreshInboxBadge();
   }
 
   async function openMyChat() {
