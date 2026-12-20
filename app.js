@@ -238,6 +238,10 @@
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, async (payload) => {
         if (payload.new.sender_id !== me.id) {
+          const { data: conv } = await db.from("conversations").select("id")
+            .eq("id", payload.new.conversation_id)
+            .or(`guest_id.eq.${me.id},owner_id.eq.${me.id}`).maybeSingle();
+          if (!conv) return;
           refreshInboxBadge();
           if (currentConversation?.id !== payload.new.conversation_id) {
             const sender = await profileOf(payload.new.sender_id);
@@ -548,9 +552,15 @@
     try {
       const seenAt = localStorage.getItem("ooi-group-seen-at");
       if (!seenAt) localStorage.setItem("ooi-group-seen-at", new Date().toISOString());
+      const { data: myConvs } = await db.from("conversations").select("id")
+        .or(`guest_id.eq.${me.id},owner_id.eq.${me.id}`);
+      const myConvIds = (myConvs || []).map((c) => c.id);
       const [dm, group] = await Promise.all([
-        db.from("messages").select("id", { count: "exact", head: true })
-          .neq("sender_id", me.id).is("read_at", null),
+        myConvIds.length
+          ? db.from("messages").select("id", { count: "exact", head: true })
+            .in("conversation_id", myConvIds)
+            .neq("sender_id", me.id).is("read_at", null)
+          : Promise.resolve({ count: 0 }),
         db.from("group_messages").select("id", { count: "exact", head: true })
           .neq("sender_id", me.id)
           .gt("created_at", seenAt || new Date().toISOString())
@@ -755,18 +765,6 @@
     if (file) sendPrivateImage(file);
   };
   $("confirmPublish").onclick = publishPublic;
-  if ("Notification" in window && Notification.permission !== "granted") {
-    $("notifyBtn").classList.remove("hidden");
-    $("notifyBtn").onclick = async () => {
-      if (Notification.permission === "denied") {
-        toast("التنبيهات محظورة من إعدادات المتصفح، فعّلها من إعدادات الموقع");
-        return;
-      }
-      const result = await Notification.requestPermission().catch(() => "denied");
-      $("notifyBtn").classList.toggle("hidden", result === "granted");
-      toast(result === "granted" ? "تم تفعيل التنبيهات" : "لم تُفعّل التنبيهات من المتصفح");
-    };
-  }
   $("groupTab").onclick = () => setChatTab("group");
   $("privateTab").onclick = () => setChatTab("private");
   $("groupImageBtn").onclick = () => { if (requireReady()) $("groupFile").click(); };
