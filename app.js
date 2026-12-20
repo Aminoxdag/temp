@@ -126,7 +126,7 @@
       $("displayNameInput").value = myProfile?.display_name || "";
       $("usernameInput").value = myProfile?.username || "";
       $("usernameStatus").textContent = myProfile?.username
-        ? `رابط ملفك: kttatsa.pages.dev/@${myProfile.username}`
+        ? `رابط ملفك: kttatsa.pages.dev/${myProfile.username}`
         : "اسمك الفريد من 3 إلى 24 حرفًا أو رقمًا، ويصير رابط ملفك.";
       $("usernameStatus").className = "username-status" + (myProfile?.username ? " ok" : "");
       $("saveUsernameBtn").textContent = myProfile?.username ? "تغيير الـ username" : "حجز الـ username";
@@ -1119,7 +1119,9 @@
     if (profileTarget) openDmWith(profileTarget);
   };
   const profileParam = new URLSearchParams(location.search).get("u");
-  const profileMatch = profileParam ? [null, profileParam] : location.pathname.match(/^\/@([a-z0-9._]{3,24})\/?$/i);
+  const pathMatch = location.pathname.match(/^\/@?([a-z0-9._]{3,24})\/?$/i);
+  const profileMatch = profileParam ? [null, profileParam]
+    : (pathMatch && !RESERVED_USERNAMES.has(pathMatch[1].toLowerCase()) ? pathMatch : null);
   if (profileMatch) {
     const waitProfile = setInterval(() => {
       if (db && me) { clearInterval(waitProfile); openProfileByUsername(profileMatch[1].toLowerCase()); }
