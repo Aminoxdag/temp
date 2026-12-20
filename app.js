@@ -850,6 +850,11 @@
     if (file) sendPrivateImage(file);
   };
   $("confirmPublish").onclick = publishPublic;
+  $("rulesBtn").onclick = () => $("rulesSheet").classList.add("show");
+  $("rulesClose").onclick = () => $("rulesSheet").classList.remove("show");
+  $("rulesSheet").addEventListener("click", (event) => {
+    if (event.target === $("rulesSheet")) $("rulesSheet").classList.remove("show");
+  });
   $("groupTab").onclick = () => setChatTab("group");
   $("privateTab").onclick = () => setChatTab("private");
   $("groupImageBtn").onclick = () => { if (requireReady()) $("groupFile").click(); };

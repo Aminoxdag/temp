@@ -93,6 +93,8 @@
     .emoji-picker .custom-emoji{display:flex;gap:6px;width:100%;direction:rtl}
     .emoji-picker input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:10px 12px;font-size:16px;min-width:0}
     .emoji-picker .custom-emoji button{width:auto;padding:0 16px;font-size:14px;font-weight:800;color:var(--accent)}
+    .rules-btn{width:42px;height:42px;border-radius:50%;border:1.5px solid var(--accent);background:rgba(245,197,66,.12);color:var(--accent);font-size:22px;font-weight:900;cursor:pointer;flex:0 0 auto}
+    .gate-rules a{color:var(--accent);font-weight:800}
     @keyframes spin{to{transform:rotate(360deg)}}
     .post-avatar img{width:100%;height:100%;object-fit:cover}
     .post-avatar.owner-ring{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,214,10,.25)}
@@ -309,6 +311,7 @@
           <h2 id="loginTitle">تسجيل الدخول</h2>
           <p>حسابك واسمك وصورتك</p>
         </div>
+        <button class="rules-btn" id="rulesBtn" type="button" aria-label="قوانين الموقع" title="قوانين الموقع">!</button>
       </div>
       <div class="card">
         <div id="loginForm">
@@ -431,6 +434,10 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>
           <span>ممنوع المحتوى غير القانوني أو العنيف أو المسيء، وممنوع الإزعاج والإعلانات.</span>
         </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>
+          <span>لا تنشر صورة تنتهك حقوق نشر غيرك. الصور يرفعها المستخدمون بأنفسهم وتُحفظ لدى مزوّدي استضافة خارجيين، وصاحب الموقع غير مسؤول عنها. لطلبات الإزالة راجع صفحة <a href="/DMCA">DMCA</a>.</span>
+        </li>
         <li class="ok">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>
           <span>أنت مسؤول عن أي صورة ترسلها أو تنشرها، وصاحب الموقع يقدر يحذف أي محتوى ويحظر أي مستخدم يخالف القواعد.</span>
@@ -441,10 +448,42 @@
     </div>
   </div>
 
+  <div class="gate" id="rulesSheet" role="dialog" aria-modal="true" aria-label="قوانين الموقع">
+    <div class="gate-card">
+      <div class="gate-badge">!</div>
+      <h2>قوانين الموقع</h2>
+      <p class="lead">هذا الموقع مخصص للبالغين فقط (18+)، وقد يحتوي على صور حساسة. باستخدامك الموقع أنت توافق على القواعد التالية:</p>
+      <ul class="gate-rules">
+        <li>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>
+          <span><b>إرسال أو نشر أي صورة لأطفال أو قاصرين ممنوع منعًا باتًا</b>، سواء في الصور العامة أو الخاصة، وسيُحذف المحتوى ويُحظر المرسل فورًا.</span>
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>
+          <span>لا ترسل صورة أي شخص دون رضاه، ولا تنشر صورًا مسربة أو خاصة بالآخرين.</span>
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>
+          <span>ممنوع المحتوى غير القانوني أو العنيف أو المسيء، وممنوع الإزعاج والإعلانات في الصور والدردشة والمحادثات.</span>
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>
+          <span>لا تنشر صورة تنتهك حقوق نشر غيرك. الصور يرفعها المستخدمون بأنفسهم وتُحفظ لدى مزوّدي استضافة خارجيين، وصاحب الموقع غير مسؤول عنها. لطلبات الإزالة راجع صفحة <a href="/DMCA">DMCA</a>.</span>
+        </li>
+        <li class="ok">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>
+          <span>أنت مسؤول عن أي صورة ترسلها أو تنشرها، وصاحب الموقع يقدر يحذف أي محتوى ويحظر أي مستخدم يخالف القواعد.</span>
+        </li>
+      </ul>
+      <a class="btn primary" href="/DMCA" style="display:block;text-align:center;text-decoration:none">صفحة DMCA وحقوق النشر</a>
+      <button class="leave" id="rulesClose" type="button">إغلاق</button>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
