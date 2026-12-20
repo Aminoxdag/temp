@@ -99,6 +99,15 @@
     .publish-btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:8px 16px 8px 10px;background:linear-gradient(135deg,#ffe27a,var(--accent) 45%,var(--accent2));color:#171205;font-weight:900;font-size:15px;cursor:pointer;white-space:nowrap;flex:0 0 auto;box-shadow:0 6px 20px rgba(245,197,66,.35),inset 0 1px 0 rgba(255,255,255,.55);transition:transform .15s,box-shadow .15s}
     .publish-btn:active{transform:scale(.96);box-shadow:0 3px 12px rgba(245,197,66,.3)}
     .publish-btn .plus{width:26px;height:26px;border-radius:50%;background:#171205;color:var(--accent);display:grid;place-items:center;flex:0 0 auto}
+    .username-wrap{display:flex;align-items:center;gap:0;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:0 14px;margin-top:10px;direction:ltr}
+    .username-wrap span{color:var(--accent);font-weight:900;font-size:17px}
+    .username-wrap input{flex:1;background:none;border:0;color:var(--text);padding:14px 6px;font-size:16px;outline:none;min-width:0;text-align:left}
+    .username-status{font-size:13px;margin:7px 2px 0;min-height:18px;color:var(--muted)}
+    .username-status.ok{color:#4ade80}
+    .username-status.bad{color:#ff8a80}
+    .handle{color:var(--muted);font-size:13px;direction:ltr;unicode-bidi:embed}
+    .profile-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:16px}
+    .profile-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;cursor:pointer}
     @keyframes spin{to{transform:rotate(360deg)}}
     .post-avatar img{width:100%;height:100%;object-fit:cover}
     .post-avatar.owner-ring{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,214,10,.25)}
@@ -334,12 +343,15 @@
           <div class="account-name" id="accountName">حسابك</div>
           <div class="account-sub" id="accountSub">مسجل دخولك</div>
           <input class="field" id="displayNameInput" maxlength="40" placeholder="الاسم الظاهر">
+          <div class="username-wrap"><span>@</span><input id="usernameInput" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="username"></div>
+          <p class="username-status" id="usernameStatus">اسمك الفريد من 3 إلى 24 حرفًا أو رقمًا، ويصير رابط ملفك.</p>
           <div class="stack">
             <button class="btn" id="avatarBtn" type="button">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.6"/><path d="M8.5 6l1.2-2h4.6L15.5 6"/></svg>
               تغيير صورتي
             </button>
             <button class="btn primary" id="saveProfileBtn" type="button">حفظ الاسم</button>
+            <button class="btn" id="saveUsernameBtn" type="button">حجز الـ username</button>
             <button class="btn" id="logoutBtn" type="button">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
               تسجيل الخروج
@@ -484,10 +496,21 @@
     </div>
   </div>
 
+  <div class="gate" id="profileSheet" role="dialog" aria-modal="true" aria-label="الملف الشخصي">
+    <div class="gate-card">
+      <div class="account-avatar" id="profileAvatar">?</div>
+      <h2 id="profileName">عضو</h2>
+      <p class="lead handle" id="profileHandle">@username</p>
+      <button class="btn primary" id="profileMessageBtn" type="button">مراسلة خاصة</button>
+      <div class="profile-grid" id="profileGrid"></div>
+      <button class="leave" id="profileClose" type="button">إغلاق</button>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=24"></script>
+  <script src="app.js?v=25p"></script>
 </body>
 </html>

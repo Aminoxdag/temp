@@ -96,6 +96,19 @@
 
   const isPermanent = () => Boolean(me && !me.is_anonymous);
 
+  const RESERVED_USERNAMES = new Set(["admin","administrator","support","owner","kttatsa","dmca","login","signup","account","photos","chats","home","api","www","root","system","moderator","mod","help","about","terms","privacy","guest","user","users","profile","settings","official"]);
+  const USERNAME_RE = /^[a-z0-9](?:[a-z0-9._]{1,22}[a-z0-9])?$/;
+  function usernameError(raw) {
+    const value = (raw || "").trim().toLowerCase().replace(/^@/, "");
+    if (value.length < 3) return "الـ username لازم يكون 3 أحرف أو أرقام على الأقل";
+    if (value.length > 24) return "الـ username أقصاه 24 حرفًا";
+    if (!USERNAME_RE.test(value)) return "حروف إنجليزية وأرقام ونقطة وشرطة سفلية فقط، وبدون بداية أو نهاية بنقطة أو شرطة";
+    if (/[._]{2}/.test(value)) return "ما يصير نقطتين أو شرطتين ورا بعض";
+    if (RESERVED_USERNAMES.has(value.replace(/[._0-9]/g, "")) || RESERVED_USERNAMES.has(value)) return "هذا الاسم محجوز للموقع";
+    return "";
+  }
+  const cleanUsername = (raw) => (raw || "").trim().toLowerCase().replace(/^@/, "");
+
   function renderAccount() {
     const isOwner = Boolean(myProfile?.is_owner);
     const permanent = isPermanent();
@@ -109,7 +122,15 @@
     $("loginTitle").textContent = permanent
       ? (isOwner ? "حسابك • صاحب الموقع" : "حسابك")
       : (authMode === "signup" ? "إنشاء حساب" : "تسجيل الدخول");
-    if (permanent) $("displayNameInput").value = myProfile?.display_name || "";
+    if (permanent) {
+      $("displayNameInput").value = myProfile?.display_name || "";
+      $("usernameInput").value = myProfile?.username || "";
+      $("usernameStatus").textContent = myProfile?.username
+        ? `رابط ملفك: kttatsa.pages.dev/@${myProfile.username}`
+        : "اسمك الفريد من 3 إلى 24 حرفًا أو رقمًا، ويصير رابط ملفك.";
+      $("usernameStatus").className = "username-status" + (myProfile?.username ? " ok" : "");
+      $("saveUsernameBtn").textContent = myProfile?.username ? "تغيير الـ username" : "حجز الـ username";
+    }
   }
 
   function setAuthMode(mode) {
@@ -141,7 +162,7 @@
       <div class="post-meta">
         <button class="author-link" data-author="${post.author_id}" type="button" aria-label="مراسلة ${esc(name)} خاصة">
           <span class="post-avatar${author.is_owner ? " owner-ring" : ""}">${author.avatar_url ? `<img src="${esc(author.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
-          <span class="who"><b>${author.is_owner ? `<span class="owner-name">${esc(name)}</span><span class="owner-badge">Owner</span>` : esc(name)}</b><span>${relTime(post.created_at)}</span></span>
+          <span class="who"><b>${author.is_owner ? `<span class="owner-name">${esc(name)}</span><span class="owner-badge">Owner</span>` : esc(name)}</b><span>${author.username ? `<span class="handle">@${esc(author.username)}</span> • ` : ""}${relTime(post.created_at)}</span></span>
         </button>
         ${canModerate && !mine ? `<button class="icon-btn danger" data-block="${post.author_id}" title="حظر الناشر" aria-label="حظر الناشر">${ICONS.ban}</button>` : ""}
         ${mine || canModerate ? `<button class="icon-btn danger" data-delete-mine="${post.id}" title="حذف الصورة" aria-label="حذف الصورة">${ICONS.trash}</button>` : ""}
@@ -209,7 +230,7 @@
     if (!db) return renderFeed();
     const { data, error } = await db
       .from("posts")
-      .select("*,author:profiles!posts_author_id_fkey(display_name,avatar_url,is_owner)")
+      .select("*,author:profiles!posts_author_id_fkey(display_name,avatar_url,is_owner,username)")
       .eq("status", "visible")
       .order("created_at", { ascending: false })
       .limit(30);
@@ -663,7 +684,7 @@
       db.from("conversations").select("*")
         .or(`guest_id.eq.${me.id},owner_id.eq.${me.id}`)
         .order("updated_at", { ascending: false }).limit(100),
-      db.from("profiles").select("id,display_name,avatar_url,is_owner,is_blocked,is_guest,last_seen")
+      db.from("profiles").select("id,display_name,avatar_url,is_owner,is_blocked,is_guest,last_seen,username")
         .neq("id", me.id).order("is_owner", { ascending: false })
         .order("last_seen", { ascending: false, nullsFirst: false }).limit(100),
       db.from("messages").select("conversation_id")
@@ -1032,6 +1053,79 @@
     await db.auth.signOut();
     location.reload();
   };
+  let usernameCheckTimer = null;
+  $("usernameInput").addEventListener("input", () => {
+    const value = cleanUsername($("usernameInput").value);
+    const status = $("usernameStatus");
+    clearTimeout(usernameCheckTimer);
+    if (!value) { status.textContent = "اسمك الفريد من 3 إلى 24 حرفًا أو رقمًا، ويصير رابط ملفك."; status.className = "username-status"; return; }
+    const error = usernameError(value);
+    if (error) { status.textContent = error; status.className = "username-status bad"; return; }
+    if (value === myProfile?.username) { status.textContent = "هذا اسمك الحالي"; status.className = "username-status ok"; return; }
+    status.textContent = "جارٍ التحقق من التوفر…"; status.className = "username-status";
+    usernameCheckTimer = setTimeout(async () => {
+      const { data } = await db.from("profiles").select("id").ilike("username", value).limit(1);
+      if (cleanUsername($("usernameInput").value) !== value) return;
+      const taken = (data || []).some((row) => row.id !== me.id);
+      status.textContent = taken ? `@${value} مأخوذ، جرّب اسمًا ثانيًا` : `@${value} متاح`;
+      status.className = "username-status " + (taken ? "bad" : "ok");
+    }, 450);
+  });
+  $("saveUsernameBtn").onclick = async () => {
+    const value = cleanUsername($("usernameInput").value);
+    const error = usernameError(value);
+    if (error) return toast(error);
+    if (value === myProfile?.username) return toast("هذا اسمك الحالي");
+    const { data, error: saveError } = await db.from("profiles")
+      .update({ username: value }).eq("id", me.id).select("*").single();
+    if (saveError) {
+      return toast(/duplicate|unique/i.test(saveError.message || "")
+        ? "هذا الاسم انأخذ للتو، جرّب اسمًا ثانيًا" : "تعذر حجز الاسم");
+    }
+    myProfile = data; renderAccount(); loadFeed();
+    toast(`صار اسمك @${value}`);
+  };
+
+  let profileTarget = null;
+  async function openProfileByUsername(username) {
+    if (!db) return;
+    const { data: profile } = await db.from("profiles")
+      .select("id,display_name,avatar_url,is_owner,username")
+      .ilike("username", username).limit(1).maybeSingle();
+    if (!profile) return toast("ما لقينا عضو بهذا الاسم");
+    profileTarget = profile;
+    setAvatar($("profileAvatar"), profile, "?");
+    $("profileName").innerHTML = profile.is_owner
+      ? `<span class="owner-name">${esc(profile.display_name || "عضو")}</span> <span class="owner-badge">Owner</span>`
+      : esc(profile.display_name || "عضو");
+    $("profileHandle").textContent = `@${profile.username}`;
+    $("profileGrid").innerHTML = "";
+    $("profileSheet").classList.add("show");
+    const { data: mine } = await db.from("posts").select("id,image_path,thumb_path")
+      .eq("author_id", profile.id).eq("status", "visible")
+      .order("created_at", { ascending: false }).limit(30);
+    $("profileGrid").innerHTML = (mine || []).map((post) =>
+      `<img loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة العضو">`).join("")
+      || `<p class="muted">ما نشر صور بعد</p>`;
+  }
+  $("profileClose").onclick = () => $("profileSheet").classList.remove("show");
+  $("profileSheet").addEventListener("click", (event) => {
+    if (event.target === $("profileSheet")) $("profileSheet").classList.remove("show");
+    const img = event.target.closest("img[data-full]");
+    if (img) openViewer(img.dataset.full);
+  });
+  $("profileMessageBtn").onclick = () => {
+    $("profileSheet").classList.remove("show");
+    if (profileTarget) openDmWith(profileTarget);
+  };
+  const profileMatch = location.pathname.match(/^\/@([a-z0-9._]{3,24})\/?$/i);
+  if (profileMatch) {
+    const waitProfile = setInterval(() => {
+      if (db && me) { clearInterval(waitProfile); openProfileByUsername(profileMatch[1].toLowerCase()); }
+    }, 400);
+    setTimeout(() => clearInterval(waitProfile), 15000);
+  }
+
   $("saveProfileBtn").onclick = async () => {
     const displayName = $("displayNameInput").value.trim();
     if (!displayName) return;
