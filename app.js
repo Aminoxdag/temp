@@ -160,7 +160,7 @@
     const mine = me && post.author_id === me.id;
     const canModerate = myProfile?.is_owner;
     return `<article class="post" data-post="${post.id}">
-      <img class="main" loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة منشورة">
+      <img class="main" loading="lazy" decoding="async" src="${esc(publicUrl(post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة منشورة">
       <div class="post-meta">
         <button class="author-link" data-author="${post.author_id}" type="button" aria-label="مراسلة ${esc(name)} خاصة">
           <span class="post-avatar${author.is_owner ? " owner-ring" : ""}">${author.avatar_url ? `<img src="${esc(author.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
@@ -432,25 +432,43 @@
     btn.disabled = true;
     btn.textContent = "جارٍ النشر…";
     try {
+      const original = selectedPublicFile;
+      if (!original.type.startsWith("image/")) throw new Error("اختر ملف صورة");
       const id = crypto.randomUUID();
-      const [main, thumb] = await Promise.all([
-        compressImage(selectedPublicFile, 1600, 0.84),
-        compressImage(selectedPublicFile, 720, 0.76)
-      ]);
+      const extByType = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
+      const ext = extByType[original.type] || (original.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      // Secondary thumbnail only; the grid and viewer show the original file.
+      const thumb = await compressImage(original, 1080, 0.86).catch(() => null);
       let imagePath;
       let thumbPath;
+      let compressedFallback = false;
+      const tryUpload = async (blob, name, contentType) => {
+        try {
+          const uploaded = await uploadPublicImage(blob, name);
+          return { imagePath: uploaded.url, thumbPath: uploaded.thumb };
+        } catch (uploadError) {
+          console.warn(uploadError);
+          const path = `${me.id}/${name}`;
+          const result = await db.storage.from("public-posts").upload(path, blob, { contentType });
+          if (result.error) throw result.error;
+          let thumbResultPath = path;
+          if (thumb) {
+            thumbResultPath = `${me.id}/${id}-thumb.webp`;
+            const thumbResult = await db.storage.from("public-posts").upload(thumbResultPath, thumb, { contentType: "image/webp" });
+            if (thumbResult.error) thumbResultPath = path;
+          }
+          return { imagePath: path, thumbPath: thumbResultPath };
+        }
+      };
       try {
-        const uploaded = await uploadPublicImage(main, `${id}.webp`);
-        imagePath = uploaded.url;
-        thumbPath = uploaded.thumb;
-      } catch (uploadError) {
-        console.warn(uploadError);
-        imagePath = `${me.id}/${id}.webp`;
-        thumbPath = `${me.id}/${id}-thumb.webp`;
-        let uploaded = await db.storage.from("public-posts").upload(imagePath, main, { contentType: "image/webp" });
-        if (uploaded.error) throw uploaded.error;
-        uploaded = await db.storage.from("public-posts").upload(thumbPath, thumb, { contentType: "image/webp" });
-        if (uploaded.error) throw uploaded.error;
+        // Original bytes, unchanged: no resize, no recompression.
+        ({ imagePath, thumbPath } = await tryUpload(original, `${id}.${ext}`, original.type || "image/jpeg"));
+      } catch (originalError) {
+        // Both hosts rejected the original (size/format limit): last resort only.
+        console.warn(originalError);
+        const main = await compressImage(original, 1920, 0.9);
+        ({ imagePath, thumbPath } = await tryUpload(main, `${id}.webp`, "image/webp"));
+        compressedFallback = true;
       }
       const result = await db.from("posts").insert({
         author_id: me.id,
@@ -462,7 +480,9 @@
       closeSheet("publishSheet");
       $("captionInput").value = "";
       selectedPublicFile = null;
-      toast("نُشرت الصورة للجميع");
+      toast(compressedFallback
+        ? "نُشرت الصورة، لكن حجمها الأصلي أكبر من حد الرفع فنُشرت بجودة عالية مضغوطة"
+        : "نُشرت الصورة بجودتها الأصلية");
       await loadFeed();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
@@ -1188,7 +1208,7 @@
       .order("created_at", { ascending: false }).limit(60);
     if (profileTarget?.id !== profile.id) return;
     $("profilePageGrid").innerHTML = (mine || []).map((post) =>
-      `<img loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة العضو">`).join("")
+      `<img loading="lazy" decoding="async" src="${esc(publicUrl(post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة العضو">`).join("")
       || `<p class="muted">ما نشر صور بعد</p>`;
   }
   $("profileBackBtn").onclick = () => {
