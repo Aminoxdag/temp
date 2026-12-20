@@ -532,7 +532,7 @@
     $("groupBadge").textContent = unreadGroup;
     $("groupBadge").classList.toggle("hidden", !unreadGroup);
     document.querySelector('[data-page="chats"]').classList.toggle("has-unread", total > 0);
-    document.title = total ? `(${total}) رسائل جديدة — Ooi` : "Ooi — الصور والمحادثة";
+    document.title = total ? `(${total}) رسائل جديدة — kttatsa` : "kttatsa - مشهورات";
   }
 
   function notify(title, body) {
