@@ -85,11 +85,6 @@
       : owner?.last_seen
         ? `آخر ظهور ${relTime(owner.last_seen)}`
         : configured ? "غير متصل" : "بانتظار ربط Supabase";
-    if (!currentConversation || !myProfile?.is_owner) {
-      $("chatName").textContent = owner?.display_name || "Ooi";
-      $("chatStatus").textContent = ownerOnline ? "متصل الآن" : owner?.last_seen ? `آخر ظهور ${relTime(owner.last_seen)}` : "محادثة خاصة";
-      setAvatar($("chatAvatar"), owner, "O");
-    }
   }
 
   const isPermanent = () => Boolean(me && !me.is_anonymous);
@@ -97,9 +92,6 @@
   function renderAccount() {
     const isOwner = Boolean(myProfile?.is_owner);
     const permanent = isPermanent();
-    $("guestChatBox").classList.toggle("hidden", isOwner);
-    $("conversationList").classList.toggle("hidden", !isOwner);
-    $("chatsSubtitle").textContent = isOwner ? "كل محادثاتك الخاصة" : "محادثتك الخاصة مع صاحب الموقع";
     if (permanent) {
       setAvatar($("accountAvatar"), myProfile, "O");
       $("accountName").textContent = myProfile?.display_name || "حسابك";
@@ -140,7 +132,8 @@
     return `<article class="post" data-post="${post.id}">
       <img class="main" loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة منشورة">
       <div class="post-meta">
-        <div class="who"><b>${esc(name)}${author.is_owner ? " • صاحب الموقع" : ""}</b><span>${relTime(post.created_at)}</span></div>
+        <span class="post-avatar${author.is_owner ? " owner-ring" : ""}">${author.avatar_url ? `<img src="${esc(author.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
+        <div class="who"><b>${author.is_owner ? `<span class="owner-name">${esc(name)}</span><span class="owner-badge">Owner</span>` : esc(name)}</b><span>${relTime(post.created_at)}</span></div>
         ${canModerate && !mine ? `<button class="icon-btn danger" data-block="${post.author_id}" title="حظر الناشر" aria-label="حظر الناشر">${ICONS.ban}</button>` : ""}
         ${mine || canModerate ? `<button class="icon-btn danger" data-delete-mine="${post.id}" title="حذف الصورة" aria-label="حذف الصورة">${ICONS.trash}</button>` : ""}
         ${!mine ? `<button class="icon-btn" data-report="${post.id}" title="إبلاغ" aria-label="إبلاغ">${ICONS.flag}</button>` : ""}
@@ -200,8 +193,6 @@
       renderOwner();
       startOwnerPresence();
       refreshInboxBadge();
-    } else {
-      $("myChatBtn").classList.remove("hidden");
     }
   }
 
@@ -235,10 +226,13 @@
         if (payload.new.is_owner) { owner = payload.new; renderOwner(); }
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, async (payload) => {
-        if (myProfile?.is_owner && payload.new.sender_id !== me.id) {
+        if (payload.new.sender_id !== me.id) {
           refreshInboxBadge();
           if (!currentConversation) toast("وصلك رسالة خاصة جديدة");
         }
+      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "group_messages" }, async () => {
+        if ($("page-chats").classList.contains("active")) loadGroup();
       })
       .subscribe();
   }
@@ -350,27 +344,41 @@
     }
   }
 
-  async function ensureConversation() {
-    if (!requireReady()) return null;
-    if (myProfile?.is_owner) { showPage("chats"); return null; }
-    if (!owner) { await loadOwner(); }
-    if (!owner) { toast("حساب المالك غير مضبوط بعد"); return null; }
-    let { data } = await db.from("conversations")
-      .select("*").eq("guest_id", me.id).eq("owner_id", owner.id).maybeSingle();
+  async function ensureConversationWith(otherId) {
+    if (!requireReady() || !otherId || otherId === me.id) return null;
+    let { data } = await db.from("conversations").select("*")
+      .or(`and(guest_id.eq.${me.id},owner_id.eq.${otherId}),and(guest_id.eq.${otherId},owner_id.eq.${me.id})`)
+      .limit(1).maybeSingle();
     if (!data) {
       const result = await db.from("conversations")
-        .insert({ guest_id: me.id, owner_id: owner.id }).select("*").single();
+        .insert({ guest_id: me.id, owner_id: otherId }).select("*").single();
       if (result.error) throw result.error;
       data = result.data;
     }
     return data;
   }
 
+  async function ensureConversation() {
+    if (!requireReady()) return null;
+    if (myProfile?.is_owner) { showPage("chats"); setChatTab("private"); return null; }
+    if (!owner) { await loadOwner(); }
+    if (!owner) { toast("حساب المالك غير مضبوط بعد"); return null; }
+    return ensureConversationWith(owner.id);
+  }
+
+  async function openDmWith(profile) {
+    try {
+      if (!profile?.id || profile.id === me?.id) return;
+      const conversation = await ensureConversationWith(profile.id);
+      if (conversation) openChat(conversation, profile);
+    } catch (error) { toast(error.message || "تعذر فتح المحادثة"); }
+  }
+
   async function sendPrivateImage(file) {
     try {
-      const conversation = await ensureConversation();
+      const conversation = currentConversation || await ensureConversation();
       if (!conversation) return;
-      openChat(conversation);
+      if (!currentConversation) openChat(conversation, owner);
       toast("جارٍ إرسال الصورة الخاصة…");
       const blob = await compressImage(file, 1920, 0.86);
       const path = `${conversation.id}/${me.id}/${crypto.randomUUID()}.webp`;
@@ -434,15 +442,18 @@
     refreshInboxBadge();
   }
 
-  function openChat(conversation, guestProfile = null) {
+  function openChat(conversation, otherProfile = null) {
     currentConversation = conversation;
-    if (myProfile?.is_owner) {
-      $("chatName").textContent = guestProfile?.display_name || guestName(conversation.guest_id);
-      $("chatStatus").textContent = "محادثة خاصة";
-      setAvatar($("chatAvatar"), guestProfile, "G");
-    } else {
-      renderOwner();
-    }
+    const otherId = conversation.guest_id === me.id ? conversation.owner_id : conversation.guest_id;
+    const other = otherProfile || (owner && otherId === owner.id ? owner : null);
+    const otherName = other?.display_name || guestName(otherId);
+    $("chatName").innerHTML = other?.is_owner
+      ? `<span class="owner-name">${esc(otherName)}</span> <span class="owner-badge">Owner</span>`
+      : esc(otherName);
+    $("chatStatus").textContent = other?.is_owner && ownerOnline
+      ? "متصل الآن"
+      : other?.last_seen ? `آخر ظهور ${relTime(other.last_seen)}` : "محادثة خاصة";
+    setAvatar($("chatAvatar"), other, otherName.slice(0, 1).toUpperCase());
     $("chatView").classList.add("show");
     document.body.style.overflow = "hidden";
     if (chatChannel) db.removeChannel(chatChannel);
@@ -471,7 +482,7 @@
   }
 
   async function refreshInboxBadge() {
-    if (!db || !myProfile?.is_owner) return;
+    if (!db || !me) return;
     const { count } = await db.from("messages")
       .select("id", { count: "exact", head: true })
       .neq("sender_id", me.id).is("read_at", null);
@@ -479,34 +490,131 @@
     $("inboxBadge").classList.toggle("hidden", !count);
   }
 
-  async function loadInbox() {
-    if (!db || !myProfile?.is_owner) return;
-    // Fetch guests separately instead of an embed: the embed depends on the
-    // foreign-key constraint name, which differs in databases repaired by hand.
-    const { data, error } = await db.from("conversations")
-      .select("*")
-      .order("updated_at", { ascending: false }).limit(100);
+  function personRow(profile, subtitle, onclick) {
+    const btn = document.createElement("button");
+    btn.className = "conversation";
+    const name = profile?.display_name || guestName(profile?.id || "");
+    btn.innerHTML = `<span class="post-avatar${profile?.is_owner ? " owner-ring" : ""}">${profile?.avatar_url ? `<img src="${esc(profile.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span><span class="grow"><b>${profile?.is_owner ? `<span class="owner-name">${esc(name)}</span> <span class="owner-badge">Owner</span>` : esc(name)}</b><span>${esc(subtitle || "")}</span></span>`;
+    btn.onclick = onclick;
+    return btn;
+  }
+
+  async function loadPrivate() {
+    if (!db || !me) return;
+    const [convResult, peopleResult] = await Promise.all([
+      db.from("conversations").select("*")
+        .or(`guest_id.eq.${me.id},owner_id.eq.${me.id}`)
+        .order("updated_at", { ascending: false }).limit(100),
+      db.from("profiles").select("id,display_name,avatar_url,is_owner,is_blocked,last_seen")
+        .neq("id", me.id).order("is_owner", { ascending: false })
+        .order("last_seen", { ascending: false, nullsFirst: false }).limit(100)
+    ]);
+    const people = (peopleResult.data || []).filter((person) => !person.is_blocked);
+    const byId = new Map(people.map((person) => [person.id, person]));
+    if (owner && owner.id !== me.id && !byId.has(owner.id)) byId.set(owner.id, owner);
+
+    const list = $("conversationList");
+    list.innerHTML = convResult.data?.length ? "" : `<p class="muted">لا توجد محادثات خاصة بعد. اختر أي عضو تحت وابدأ معه.</p>`;
+    for (const conversation of convResult.data || []) {
+      const otherId = conversation.guest_id === me.id ? conversation.owner_id : conversation.guest_id;
+      const other = byId.get(otherId) || { id: otherId, display_name: guestName(otherId) };
+      list.appendChild(personRow(other,
+        relTime(conversation.last_message_at || conversation.updated_at || conversation.created_at),
+        () => openChat(conversation, other)));
+    }
+
+    const peopleList = $("peopleList");
+    peopleList.innerHTML = people.length ? "" : `<p class="muted">لا يوجد أعضاء بعد.</p>`;
+    for (const person of people) {
+      peopleList.appendChild(personRow(person,
+        person.is_owner && ownerOnline ? "متصل الآن" : person.last_seen ? `آخر ظهور ${relTime(person.last_seen)}` : "اضغط للمراسلة",
+        () => openDmWith(person)));
+    }
+  }
+
+  async function loadGroup() {
+    if (!db) return;
+    const { data, error } = await db.from("group_messages")
+      .select("*,sender:profiles!group_messages_sender_id_fkey(id,display_name,avatar_url,is_owner)")
+      .order("created_at", { ascending: false }).limit(100);
+    const box = $("groupMessages");
     if (error) {
       console.error(error);
-      $("conversationList").innerHTML = `<p class="muted">تعذر تحميل المحادثات.</p>`;
+      box.innerHTML = `<div class="empty">تعذر تحميل الدردشة الجماعية حاليًا.</div>`;
       return;
     }
-    const guestIds = [...new Set((data || []).map((c) => c.guest_id))];
-    if (guestIds.length) {
-      const { data: guests } = await db.from("profiles")
-        .select("id,display_name,avatar_url,is_blocked").in("id", guestIds);
-      const byId = new Map((guests || []).map((g) => [g.id, g]));
-      for (const conversation of data) conversation.guest = byId.get(conversation.guest_id) || null;
+    const messages = (data || []).reverse();
+    box.innerHTML = messages.length ? "" : `<div class="empty">لا توجد رسائل بعد.<br>ابدأ الدردشة مع الجميع.</div>`;
+    for (const message of messages) {
+      const sender = message.sender || { id: message.sender_id };
+      const name = sender.display_name || guestName(message.sender_id);
+      const mine = message.sender_id === me?.id;
+      const row = document.createElement("div");
+      row.className = `gmsg${mine ? " me" : ""}`;
+      const avatar = document.createElement("span");
+      avatar.className = `post-avatar${sender.is_owner ? " owner-ring" : ""}`;
+      avatar.innerHTML = sender.avatar_url ? `<img src="${esc(sender.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase());
+      if (!mine) { avatar.style.cursor = "pointer"; avatar.onclick = () => openDmWith(sender); }
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      const senderEl = document.createElement("span");
+      senderEl.className = "sender";
+      senderEl.innerHTML = sender.is_owner
+        ? `<span class="owner-name">${esc(name)}</span> <span class="owner-badge">Owner</span>`
+        : esc(name);
+      if (!mine) senderEl.onclick = () => openDmWith(sender);
+      bubble.appendChild(senderEl);
+      if (message.kind === "image" && message.image_path) {
+        const img = document.createElement("img");
+        img.src = publicUrl(message.image_path);
+        img.alt = "صورة في الدردشة";
+        img.loading = "lazy";
+        img.onclick = () => openViewer(img.src);
+        bubble.appendChild(img);
+      } else {
+        bubble.append(document.createTextNode(message.body || ""));
+      }
+      const time = document.createElement("time");
+      time.textContent = clock(message.created_at);
+      bubble.appendChild(time);
+      row.append(avatar, bubble);
+      box.appendChild(row);
     }
-    $("conversationList").innerHTML = data?.length ? "" : `<p class="muted">لا توجد محادثات بعد.</p>`;
-    for (const conversation of data || []) {
-      const btn = document.createElement("button");
-      btn.className = "conversation";
-      const guest = conversation.guest || {};
-      btn.innerHTML = `<span class="avatar">${guest.avatar_url ? `<img src="${esc(guest.avatar_url)}" alt="">` : esc((guest.display_name || "G").slice(0, 1).toUpperCase())}</span><span class="grow"><b>${esc(guest.display_name || guestName(conversation.guest_id))}</b><span>${relTime(conversation.last_message_at || conversation.updated_at || conversation.created_at)}</span></span>`;
-      btn.onclick = () => openChat(conversation, conversation.guest);
-      $("conversationList").appendChild(btn);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function sendGroupImage(file) {
+    if (!requireReady()) return;
+    try {
+      toast("جارٍ إرسال الصورة للجميع…");
+      const blob = await compressImage(file, 1600, 0.84);
+      let imagePath;
+      try {
+        imagePath = (await uploadPublicImage(blob, `${crypto.randomUUID()}.webp`)).url;
+      } catch (uploadError) {
+        console.warn(uploadError);
+        imagePath = `${me.id}/group-${crypto.randomUUID()}.webp`;
+        const uploaded = await db.storage.from("public-posts").upload(imagePath, blob, { contentType: "image/webp" });
+        if (uploaded.error) throw uploaded.error;
+      }
+      const { error } = await db.from("group_messages").insert({
+        sender_id: me.id, kind: "image", image_path: imagePath
+      });
+      if (error) throw error;
+      toast("أُرسلت الصورة للجميع");
+      loadGroup();
+    } catch (error) {
+      console.error(error);
+      toast(error.message || "تعذر إرسال الصورة");
     }
+  }
+
+  function setChatTab(tab) {
+    $("groupTab").classList.toggle("active", tab === "group");
+    $("privateTab").classList.toggle("active", tab === "private");
+    $("groupPanel").classList.toggle("hidden", tab !== "group");
+    $("privatePanel").classList.toggle("hidden", tab !== "private");
+    if (tab === "group") loadGroup(); else loadPrivate();
   }
 
   function openSheet(id) { $(id).classList.add("show"); }
@@ -520,7 +628,7 @@
     document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === `page-${name}`));
     document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.page === name));
     window.scrollTo({ top: 0 });
-    if (name === "chats" && myProfile?.is_owner) loadInbox();
+    if (name === "chats") { loadGroup(); loadPrivate(); }
     if (name === "photos") loadFeed();
   }
   document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => showPage(item.dataset.page));
@@ -538,12 +646,11 @@
   const choosePublic = () => { if (requireReady()) $("publicFile").click(); };
   const choosePrivate = () => {
     if (!requireReady()) return;
-    if (myProfile?.is_owner) return showPage("chats");
+    if (myProfile?.is_owner) { showPage("chats"); setChatTab("private"); return; }
     $("privateFile").click();
   };
   $("publicBtn").onclick = choosePublic;
   $("privateBtn").onclick = choosePrivate;
-  $("privateBtn2").onclick = choosePrivate;
   $("publicFile").onchange = (event) => {
     selectedPublicFile = event.target.files[0] || null;
     event.target.value = "";
@@ -558,7 +665,26 @@
     if (file) sendPrivateImage(file);
   };
   $("confirmPublish").onclick = publishPublic;
-  $("myChatBtn").onclick = openMyChat;
+  $("groupTab").onclick = () => setChatTab("group");
+  $("privateTab").onclick = () => setChatTab("private");
+  $("groupImageBtn").onclick = () => { if (requireReady()) $("groupFile").click(); };
+  $("groupFile").onchange = (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (file) sendGroupImage(file);
+  };
+  $("groupComposer").onsubmit = async (event) => {
+    event.preventDefault();
+    if (!requireReady()) return;
+    const body = $("groupInput").value.trim();
+    if (!body) return;
+    $("groupInput").value = "";
+    const { error } = await db.from("group_messages").insert({
+      sender_id: me.id, kind: "text", body
+    });
+    if (error) { toast(error.message || "تعذر الإرسال"); $("groupInput").value = body; }
+    else loadGroup();
+  };
   $("closeChat").onclick = closeChat;
   $("chatImageBtn").onclick = () => $("chatFile").click();
   $("chatFile").onchange = (event) => {

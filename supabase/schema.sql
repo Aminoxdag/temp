@@ -431,3 +431,44 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
+
+-- Group chat + private chats between any members (2026-12-20)
+create table if not exists public.group_messages (
+  id uuid primary key default gen_random_uuid(),
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  kind text not null default 'text',
+  body text,
+  image_path text,
+  created_at timestamptz not null default now()
+);
+create index if not exists group_messages_created_idx on public.group_messages (created_at);
+grant select, insert, delete on public.group_messages to authenticated;
+alter table public.group_messages enable row level security;
+drop policy if exists "members read group messages" on public.group_messages;
+create policy "members read group messages" on public.group_messages
+  for select to authenticated using (true);
+drop policy if exists "members send group messages" on public.group_messages;
+create policy "members send group messages" on public.group_messages
+  for insert to authenticated
+  with check (sender_id = auth.uid() and not public.is_blocked());
+drop policy if exists "sender or owner deletes group messages" on public.group_messages;
+create policy "sender or owner deletes group messages" on public.group_messages
+  for delete to authenticated
+  using (sender_id = auth.uid() or public.is_owner());
+drop policy if exists "guest starts conversation with owner" on public.conversations;
+drop policy if exists "members start private conversations" on public.conversations;
+create policy "members start private conversations" on public.conversations
+  for insert to authenticated with check (
+    guest_id = auth.uid()
+    and owner_id <> auth.uid()
+    and not public.is_blocked()
+    and exists (select 1 from public.profiles where id = owner_id)
+  );
+do $$ begin
+  if not exists (select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public'
+      and tablename = 'group_messages') then
+    alter publication supabase_realtime add table public.group_messages;
+  end if;
+end $$;
+notify pgrst, 'reload schema';
