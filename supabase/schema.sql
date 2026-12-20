@@ -472,3 +472,7 @@ do $$ begin
   end if;
 end $$;
 notify pgrst, 'reload schema';
+
+-- Guest marker so the members list can hide offline guests (2026-12-20).
+alter table public.profiles add column if not exists is_guest boolean not null default false;
+update public.profiles set is_guest = true where display_name like 'Guest%';

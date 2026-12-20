@@ -19,6 +19,7 @@
   const signedUrlCache = new Map();
   const profileCache = new Map();
   let unreadDm = 0;
+  const onlineIds = new Set();
   let unreadGroup = 0;
 
   const toast = (text) => {
@@ -180,12 +181,17 @@
     let { data } = await db.from("profiles").select("*").eq("id", me.id).maybeSingle();
     const metaName = me.user_metadata?.display_name?.trim();
     if (!data) {
-      const insert = { id: me.id, display_name: metaName || guestName(me.id) };
+      const insert = { id: me.id, display_name: metaName || guestName(me.id), is_guest: Boolean(me.is_anonymous) };
       const result = await db.from("profiles").insert(insert).select("*").single();
       if (result.error) console.error(result.error);
       data = result.data || insert;
     } else if (metaName && (!data.display_name || data.display_name === "Guest" || data.display_name.startsWith("Guest #"))) {
       const result = await db.from("profiles").update({ display_name: metaName })
+        .eq("id", me.id).select("*").single();
+      if (!result.error && result.data) data = result.data;
+    }
+    if (data && data.is_guest !== Boolean(me.is_anonymous)) {
+      const result = await db.from("profiles").update({ is_guest: Boolean(me.is_anonymous) })
         .eq("id", me.id).select("*").single();
       if (!result.error && result.data) data = result.data;
     }
@@ -272,12 +278,21 @@
     presenceChannel
       .on("presence", { event: "sync" }, () => {
         const state = presenceChannel.presenceState();
-        ownerOnline = Object.values(state).flat().some((item) => item.role === "owner");
+        const items = Object.values(state).flat();
+        ownerOnline = items.some((item) => item.role === "owner");
+        onlineIds.clear();
+        for (const item of items) if (item.user_id) onlineIds.add(item.user_id);
         renderOwner();
+        if ($("page-chats").classList.contains("active")
+            && !$("privatePanel").classList.contains("hidden")) loadPrivate();
       })
       .subscribe(async (status) => {
-        if (status === "SUBSCRIBED" && myProfile?.is_owner) {
-          await presenceChannel.track({ role: "owner", online_at: new Date().toISOString() });
+        if (status === "SUBSCRIBED" && me) {
+          await presenceChannel.track({
+            user_id: me.id,
+            role: myProfile?.is_owner ? "owner" : "member",
+            online_at: new Date().toISOString()
+          });
         }
       });
   }
@@ -291,7 +306,7 @@
 
   function startOwnerPresence() {
     if (!presenceChannel) subscribePresence();
-    else presenceChannel.track({ role: "owner", online_at: new Date().toISOString() }).catch(() => {});
+    else presenceChannel.track({ user_id: me.id, role: "owner", online_at: new Date().toISOString() }).catch(() => {});
     touchLastSeen();
     clearInterval(heartbeat);
     heartbeat = setInterval(touchLastSeen, 30000);
@@ -575,7 +590,7 @@
     const btn = document.createElement("button");
     btn.className = "conversation";
     const name = profile?.display_name || guestName(profile?.id || "");
-    btn.innerHTML = `<span class="post-avatar${profile?.is_owner ? " owner-ring" : ""}">${profile?.avatar_url ? `<img src="${esc(profile.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span><span class="grow"><b>${profile?.is_owner ? `<span class="owner-name">${esc(name)}</span> <span class="owner-badge">Owner</span>` : esc(name)}</b><span>${esc(subtitle || "")}</span></span>`;
+    btn.innerHTML = `<span class="post-avatar${profile?.is_owner ? " owner-ring" : ""}">${profile?.avatar_url ? `<img src="${esc(profile.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}${onlineIds.has(profile?.id) ? `<span class="online-dot"></span>` : ""}</span><span class="grow"><b>${profile?.is_owner ? `<span class="owner-name">${esc(name)}</span> <span class="owner-badge">Owner</span>` : esc(name)}</b><span>${esc(subtitle || "")}</span></span>`;
     btn.onclick = onclick;
     return btn;
   }
@@ -586,7 +601,7 @@
       db.from("conversations").select("*")
         .or(`guest_id.eq.${me.id},owner_id.eq.${me.id}`)
         .order("updated_at", { ascending: false }).limit(100),
-      db.from("profiles").select("id,display_name,avatar_url,is_owner,is_blocked,last_seen")
+      db.from("profiles").select("id,display_name,avatar_url,is_owner,is_blocked,is_guest,last_seen")
         .neq("id", me.id).order("is_owner", { ascending: false })
         .order("last_seen", { ascending: false, nullsFirst: false }).limit(100),
       db.from("messages").select("conversation_id")
@@ -596,7 +611,13 @@
     for (const row of unreadResult.data || []) {
       unreadByConv.set(row.conversation_id, (unreadByConv.get(row.conversation_id) || 0) + 1);
     }
-    const people = (peopleResult.data || []).filter((person) => !person.is_blocked);
+    const isGuest = (person) => person.is_guest
+      || !person.display_name || person.display_name.startsWith("Guest");
+    const people = (peopleResult.data || [])
+      .filter((person) => !person.is_blocked)
+      .filter((person) => !isGuest(person) || onlineIds.has(person.id))
+      .sort((a, b) => (onlineIds.has(b.id) - onlineIds.has(a.id))
+        || (b.is_owner - a.is_owner));
     const byId = new Map(people.map((person) => [person.id, person]));
     if (owner && owner.id !== me.id && !byId.has(owner.id)) byId.set(owner.id, owner);
 
@@ -624,7 +645,7 @@
     peopleList.innerHTML = people.length ? "" : `<p class="muted">لا يوجد أعضاء بعد.</p>`;
     for (const person of people) {
       peopleList.appendChild(personRow(person,
-        person.is_owner && ownerOnline ? "متصل الآن" : person.last_seen ? `آخر ظهور ${relTime(person.last_seen)}` : "اضغط للمراسلة",
+        onlineIds.has(person.id) ? "متصل الآن" : person.last_seen ? `آخر ظهور ${relTime(person.last_seen)}` : "اضغط للمراسلة",
         () => openDmWith(person)));
     }
   }
@@ -750,6 +771,15 @@
     $("privateFile").click();
   };
   $("publicBtn").onclick = choosePublic;
+  $("refreshFeedBtn").onclick = async () => {
+    const btn = $("refreshFeedBtn");
+    btn.disabled = true;
+    btn.classList.add("spin");
+    await loadFeed();
+    btn.disabled = false;
+    btn.classList.remove("spin");
+    toast("تحدّثت الصور");
+  };
   $("privateBtn").onclick = choosePrivate;
   $("publicFile").onchange = (event) => {
     selectedPublicFile = event.target.files[0] || null;
