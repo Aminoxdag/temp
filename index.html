@@ -333,6 +333,8 @@
             <button id="signupTab" type="button">إنشاء حساب</button>
           </div>
           <input class="field hidden" id="nameInput" maxlength="40" autocomplete="name" placeholder="الاسم اللي بيظهر على صورك">
+          <div class="username-wrap hidden" id="signupUsernameWrap"><span>@</span><input id="signupUsernameInput" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="username"></div>
+          <p class="username-status hidden" id="signupUsernameStatus">اختر اسم مستخدم فريد من 3 أحرف أو أرقام فأكثر.</p>
           <input class="field" id="emailInput" type="email" autocomplete="email" placeholder="الإيميل">
           <input class="field" id="passwordInput" type="password" autocomplete="current-password" placeholder="كلمة المرور">
           <button class="btn primary" id="loginBtn" type="button" style="width:100%;margin-top:7px">تسجيل الدخول</button>
@@ -501,7 +503,17 @@
       <div class="account-avatar" id="profileAvatar">?</div>
       <h2 id="profileName">عضو</h2>
       <p class="lead handle" id="profileHandle">@username</p>
-      <button class="btn primary" id="profileMessageBtn" type="button">مراسلة خاصة</button>
+      <button class="btn primary" id="profileMessageBtn" type="button">إرسال رسالة خاصة</button>
+      <button class="btn hidden" id="profileEditBtn" type="button" style="width:100%;margin-top:10px">تعديل صفحتي الشخصية</button>
+      <div id="profileEditBox" class="hidden" style="text-align:right;margin-top:14px">
+        <input class="field" id="profileNameInput" maxlength="40" placeholder="الاسم الظاهر">
+        <div class="username-wrap"><span>@</span><input id="profileUsernameInput" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="username"></div>
+        <p class="username-status" id="profileUsernameStatus"></p>
+        <div class="stack" style="margin-top:10px">
+          <button class="btn" id="profileAvatarBtn" type="button">تغيير صورتي</button>
+          <button class="btn primary" id="profileSaveBtn" type="button">حفظ التعديلات</button>
+        </div>
+      </div>
       <div class="profile-grid" id="profileGrid"></div>
       <button class="leave" id="profileClose" type="button">إغلاق</button>
     </div>
@@ -511,6 +523,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=25p"></script>
+  <script src="app.js?v=26p"></script>
 </body>
 </html>
