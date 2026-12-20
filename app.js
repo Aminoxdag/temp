@@ -834,6 +834,36 @@
     if (event.target === sheet) sheet.classList.remove("show");
   }));
 
+  async function loadMembers() {
+    const grid = $("membersGrid");
+    if (!db) return;
+    const ids = [...onlineIds];
+    $("membersCount").textContent = ids.length
+      ? `${ids.length} متصل الآن` : "المتصلين الآن";
+    if (!ids.length) {
+      grid.innerHTML = `<div class="empty">لا أحد متصل الآن</div>`;
+      return;
+    }
+    const { data } = await db.from("profiles")
+      .select("id,display_name,avatar_url,is_owner,username,is_guest,last_seen,cover_url")
+      .in("id", ids);
+    const people = (data || []).sort((a, b) =>
+      Number(b.is_owner) - Number(a.is_owner) || Number(a.is_guest) - Number(b.is_guest));
+    grid.innerHTML = "";
+    for (const person of people) {
+      const name = person.display_name || guestName(person.id);
+      const card = document.createElement("button");
+      card.className = "member-card";
+      card.type = "button";
+      card.innerHTML = `<span class="post-avatar${person.is_owner ? " owner-ring" : ""}">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}<span class="online-dot"></span></span>
+        <b>${person.is_owner ? `<span class="owner-name">${esc(name)}</span>` : esc(name)}</b>
+        ${person.username ? `<span class="handle">@${esc(person.username)}</span>` : ""}
+        <span class="online-label">متصل الآن</span>`;
+      card.onclick = () => openProfile(person);
+      grid.appendChild(card);
+    }
+  }
+
   function showPage(name) {
     document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === `page-${name}`));
     document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.page === name));
@@ -843,6 +873,7 @@
       loadGroup(); loadPrivate(); refreshInboxBadge();
     }
     if (name === "photos") loadFeed();
+    if (name === "members") loadMembers();
   }
   document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => {
     if (location.pathname !== "/") history.pushState({}, "", "/");
