@@ -611,9 +611,9 @@
     for (const row of unreadResult.data || []) {
       unreadByConv.set(row.conversation_id, (unreadByConv.get(row.conversation_id) || 0) + 1);
     }
-    const isGuest = (person) => person.is_guest
-      || !person.display_name || person.display_name.startsWith("Guest")
-      || person.display_name === "مستخدم";
+    // is_guest comes from the account type itself; a real registered user
+    // may also be named "مستخدم" or "Guest" and must stay listed.
+    const isGuest = (person) => Boolean(person.is_guest);
     const people = (peopleResult.data || [])
       .filter((person) => !person.is_blocked)
       .filter((person) => !isGuest(person) || onlineIds.has(person.id))
