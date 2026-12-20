@@ -17,6 +17,9 @@
   let selectedPublicFile = null;
   let authMode = "login";
   const signedUrlCache = new Map();
+  const profileCache = new Map();
+  let unreadDm = 0;
+  let unreadGroup = 0;
 
   const toast = (text) => {
     const el = $("toast");
@@ -203,20 +206,28 @@
       renderFeed();
       return;
     }
-    let { data: { session } } = await db.auth.getSession();
-    if (!session) {
-      const result = await db.auth.signInAnonymously();
-      if (result.error) {
-        toast("فعّل Anonymous sign-ins في Supabase أولًا");
-        console.error(result.error);
+    for (let attempt = 0; attempt < 2 && !me; attempt++) {
+      try {
+        let { data: { session } } = await db.auth.getSession();
+        if (!session) {
+          const result = await db.auth.signInAnonymously();
+          if (result.error) throw result.error;
+          session = result.data.session;
+        }
+        me = session?.user || null;
+      } catch (error) {
+        console.warn("auth attempt failed", error);
+        await new Promise((resolve) => setTimeout(resolve, 800));
       }
-      session = result.data.session;
     }
-    me = session?.user || null;
-    await Promise.all([loadOwner(), loadFeed()]);
-    await ensureProfile();
-    subscribeRealtime();
-    subscribePresence();
+    // Load what we can; a single failed request must not alarm the visitor.
+    await Promise.allSettled([loadOwner(), loadFeed()]);
+    if (me) {
+      try { await ensureProfile(); } catch (error) { console.warn(error); }
+      try { subscribeRealtime(); } catch (error) { console.warn(error); }
+      try { subscribePresence(); } catch (error) { console.warn(error); }
+      refreshInboxBadge();
+    }
   }
 
   function subscribeRealtime() {
@@ -228,11 +239,26 @@
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, async (payload) => {
         if (payload.new.sender_id !== me.id) {
           refreshInboxBadge();
-          if (!currentConversation) toast("وصلك رسالة خاصة جديدة");
+          if (currentConversation?.id !== payload.new.conversation_id) {
+            const sender = await profileOf(payload.new.sender_id);
+            notify(`رسالة خاصة جديدة من ${sender?.display_name || "عضو"}`,
+              payload.new.kind === "image" ? "أرسل لك صورة خاصة" : (payload.new.body || ""));
+            if ($("page-chats").classList.contains("active")) loadPrivate();
+          }
         }
       })
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "group_messages" }, async () => {
-        if ($("page-chats").classList.contains("active")) loadGroup();
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "group_messages" }, async (payload) => {
+        const viewingGroup = $("page-chats").classList.contains("active")
+          && !$("groupPanel").classList.contains("hidden");
+        if (viewingGroup) {
+          markGroupSeen();
+          loadGroup();
+        } else if (payload.new.sender_id !== me.id) {
+          const sender = await profileOf(payload.new.sender_id);
+          notify(`رسالة جديدة في الدردشة الجماعية من ${sender?.display_name || "عضو"}`,
+            payload.new.kind === "image" ? "أرسل صورة للجميع" : (payload.new.body || ""));
+          refreshInboxBadge();
+        }
       })
       .subscribe();
   }
@@ -483,13 +509,56 @@
     } catch (error) { toast(error.message || "تعذر فتح المحادثة"); }
   }
 
+  async function profileOf(id) {
+    if (profileCache.has(id)) return profileCache.get(id);
+    const { data } = await db.from("profiles")
+      .select("id,display_name,avatar_url,is_owner,last_seen").eq("id", id).maybeSingle();
+    if (data) profileCache.set(id, data);
+    return data;
+  }
+
+  function markGroupSeen() {
+    localStorage.setItem("ooi-group-seen-at", new Date().toISOString());
+    unreadGroup = 0;
+    paintBadges();
+  }
+
+  function paintBadges() {
+    const total = unreadDm + unreadGroup;
+    $("inboxBadge").textContent = total;
+    $("inboxBadge").classList.toggle("hidden", !total);
+    $("privateBadge").textContent = unreadDm;
+    $("privateBadge").classList.toggle("hidden", !unreadDm);
+    $("groupBadge").textContent = unreadGroup;
+    $("groupBadge").classList.toggle("hidden", !unreadGroup);
+    document.querySelector('[data-page="chats"]').classList.toggle("has-unread", total > 0);
+    document.title = total ? `(${total}) رسائل جديدة — Ooi` : "Ooi — الصور والمحادثة";
+  }
+
+  function notify(title, body) {
+    toast(title);
+    try { navigator.vibrate?.([120, 60, 120]); } catch {}
+    if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
+      try { new Notification(title, { body: body || "", tag: "ooi-chat" }); } catch {}
+    }
+  }
+
   async function refreshInboxBadge() {
     if (!db || !me) return;
-    const { count } = await db.from("messages")
-      .select("id", { count: "exact", head: true })
-      .neq("sender_id", me.id).is("read_at", null);
-    $("inboxBadge").textContent = count || 0;
-    $("inboxBadge").classList.toggle("hidden", !count);
+    try {
+      const seenAt = localStorage.getItem("ooi-group-seen-at");
+      if (!seenAt) localStorage.setItem("ooi-group-seen-at", new Date().toISOString());
+      const [dm, group] = await Promise.all([
+        db.from("messages").select("id", { count: "exact", head: true })
+          .neq("sender_id", me.id).is("read_at", null),
+        db.from("group_messages").select("id", { count: "exact", head: true })
+          .neq("sender_id", me.id)
+          .gt("created_at", seenAt || new Date().toISOString())
+      ]);
+      unreadDm = dm.count || 0;
+      unreadGroup = group.count || 0;
+      paintBadges();
+    } catch (error) { console.warn(error); }
   }
 
   function personRow(profile, subtitle, onclick) {
@@ -503,14 +572,20 @@
 
   async function loadPrivate() {
     if (!db || !me) return;
-    const [convResult, peopleResult] = await Promise.all([
+    const [convResult, peopleResult, unreadResult] = await Promise.all([
       db.from("conversations").select("*")
         .or(`guest_id.eq.${me.id},owner_id.eq.${me.id}`)
         .order("updated_at", { ascending: false }).limit(100),
       db.from("profiles").select("id,display_name,avatar_url,is_owner,is_blocked,last_seen")
         .neq("id", me.id).order("is_owner", { ascending: false })
-        .order("last_seen", { ascending: false, nullsFirst: false }).limit(100)
+        .order("last_seen", { ascending: false, nullsFirst: false }).limit(100),
+      db.from("messages").select("conversation_id")
+        .neq("sender_id", me.id).is("read_at", null).limit(500)
     ]);
+    const unreadByConv = new Map();
+    for (const row of unreadResult.data || []) {
+      unreadByConv.set(row.conversation_id, (unreadByConv.get(row.conversation_id) || 0) + 1);
+    }
     const people = (peopleResult.data || []).filter((person) => !person.is_blocked);
     const byId = new Map(people.map((person) => [person.id, person]));
     if (owner && owner.id !== me.id && !byId.has(owner.id)) byId.set(owner.id, owner);
@@ -520,9 +595,19 @@
     for (const conversation of convResult.data || []) {
       const otherId = conversation.guest_id === me.id ? conversation.owner_id : conversation.guest_id;
       const other = byId.get(otherId) || { id: otherId, display_name: guestName(otherId) };
-      list.appendChild(personRow(other,
-        relTime(conversation.last_message_at || conversation.updated_at || conversation.created_at),
-        () => openChat(conversation, other)));
+      const unread = unreadByConv.get(conversation.id) || 0;
+      const row = personRow(other,
+        unread ? `${unread} رسالة جديدة • ${relTime(conversation.last_message_at || conversation.updated_at || conversation.created_at)}`
+          : relTime(conversation.last_message_at || conversation.updated_at || conversation.created_at),
+        () => openChat(conversation, other));
+      if (unread) {
+        row.classList.add("unread");
+        const badge = document.createElement("span");
+        badge.className = "badge unread-count";
+        badge.textContent = unread;
+        row.appendChild(badge);
+      }
+      list.appendChild(row);
     }
 
     const peopleList = $("peopleList");
@@ -616,7 +701,7 @@
     $("privateTab").classList.toggle("active", tab === "private");
     $("groupPanel").classList.toggle("hidden", tab !== "group");
     $("privatePanel").classList.toggle("hidden", tab !== "private");
-    if (tab === "group") loadGroup(); else loadPrivate();
+    if (tab === "group") { markGroupSeen(); loadGroup(); } else loadPrivate();
   }
 
   function openSheet(id) { $(id).classList.add("show"); }
@@ -630,7 +715,10 @@
     document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === `page-${name}`));
     document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.page === name));
     window.scrollTo({ top: 0 });
-    if (name === "chats") { loadGroup(); loadPrivate(); }
+    if (name === "chats") {
+      if (!$("groupPanel").classList.contains("hidden")) markGroupSeen();
+      loadGroup(); loadPrivate(); refreshInboxBadge();
+    }
     if (name === "photos") loadFeed();
   }
   document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => showPage(item.dataset.page));
@@ -667,6 +755,14 @@
     if (file) sendPrivateImage(file);
   };
   $("confirmPublish").onclick = publishPublic;
+  if ("Notification" in window && Notification.permission === "default") {
+    $("notifyBtn").classList.remove("hidden");
+    $("notifyBtn").onclick = async () => {
+      const result = await Notification.requestPermission().catch(() => "denied");
+      $("notifyBtn").classList.toggle("hidden", result !== "default");
+      toast(result === "granted" ? "تم تفعيل التنبيهات" : "لم تُفعّل التنبيهات من المتصفح");
+    };
+  }
   $("groupTab").onclick = () => setChatTab("group");
   $("privateTab").onclick = () => setChatTab("private");
   $("groupImageBtn").onclick = () => { if (requireReady()) $("groupFile").click(); };
@@ -842,8 +938,7 @@
 
   setAuthMode("login");
   initAuth().catch((error) => {
-    console.error(error);
-    toast("حدث خطأ أثناء الاتصال");
+    console.warn(error);
     renderFeed();
   });
 })();

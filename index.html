@@ -88,6 +88,13 @@
     .nav-item.active{color:var(--accent)}
     .nav-item.active::before{content:"";position:absolute;top:-9px;width:34px;height:3px;border-radius:99px;background:var(--accent)}
     .nav-item .badge{position:absolute;top:2px;inset-inline-end:calc(50% - 24px)}
+    .nav-item.has-unread{color:var(--accent)}
+    .nav-item.has-unread svg{animation:pulse 1.1s ease-in-out infinite}
+    @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+    .tabs button{position:relative}
+    .tabs .badge{margin-inline-start:6px;vertical-align:middle}
+    .conversation.unread{border-color:var(--accent);background:linear-gradient(145deg,#241d05,var(--panel))}
+    .conversation .unread-count{margin-inline-start:auto}
 
     /* Sheets */
     .sheet{position:fixed;inset:0;background:rgba(0,0,0,.74);display:none;align-items:flex-end;justify-content:center;z-index:50}
@@ -234,10 +241,14 @@
           <h2>المحادثات</h2>
           <p>دردشة جماعية ومحادثات خاصة</p>
         </div>
+        <button class="small-btn hidden" id="notifyBtn" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>
+          فعّل التنبيهات
+        </button>
       </div>
       <div class="tabs">
-        <button id="groupTab" class="active" type="button">الدردشة الجماعية</button>
-        <button id="privateTab" type="button">المحادثات الخاصة</button>
+        <button id="groupTab" class="active" type="button">الدردشة الجماعية<span class="badge hidden" id="groupBadge">0</span></button>
+        <button id="privateTab" type="button">المحادثات الخاصة<span class="badge hidden" id="privateBadge">0</span></button>
       </div>
 
       <div id="groupPanel">
@@ -409,6 +420,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
