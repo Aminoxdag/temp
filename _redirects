@@ -1,1 +1,1 @@
-/@* /index.html 200
+/@:username /index.html?u=:username 200

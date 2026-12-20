@@ -1118,7 +1118,8 @@
     $("profileSheet").classList.remove("show");
     if (profileTarget) openDmWith(profileTarget);
   };
-  const profileMatch = location.pathname.match(/^\/@([a-z0-9._]{3,24})\/?$/i);
+  const profileParam = new URLSearchParams(location.search).get("u");
+  const profileMatch = profileParam ? [null, profileParam] : location.pathname.match(/^\/@([a-z0-9._]{3,24})\/?$/i);
   if (profileMatch) {
     const waitProfile = setInterval(() => {
       if (db && me) { clearInterval(waitProfile); openProfileByUsername(profileMatch[1].toLowerCase()); }
