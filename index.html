@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#08080b">
+  <meta name="theme-color" content="#070503">
   <title>kttatsa - مشهورات</title>
   <meta name="description" content="kttatsa - مشهورات | صور ودردشة جماعية ومحادثات خاصة">
   <meta property="og:type" content="website">
@@ -235,13 +235,15 @@
     .admin-stat span{color:var(--muted);font-size:13px;font-weight:700}
     .admin-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 0 10px}
     .admin-head h4{margin:0;font-size:16px}
-    .admin-row{display:flex;gap:10px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:10px;margin-bottom:9px}
+    .admin-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:9px}
+    .admin-row .post-avatar{width:48px;height:48px;flex:0 0 auto;cursor:pointer}
+    .admin-row .admin-person{cursor:pointer}
     .admin-row img.thumb{width:54px;height:54px;object-fit:cover;border-radius:12px;flex:0 0 auto}
-    .admin-row .grow{min-width:0;flex:1}
+    .admin-row .grow{min-width:170px;flex:1 1 170px}
     .admin-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .admin-row small{display:block;color:var(--muted);line-height:1.5;word-break:break-word}
-    .admin-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
-    .admin-mini{min-height:40px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel3);color:var(--text);font-weight:800;cursor:pointer}
+    .admin-actions{display:flex;gap:7px;flex-wrap:wrap;flex:1 1 100%;justify-content:flex-start}
+    .admin-mini{min-height:42px;padding:0 14px;flex:1 1 auto;border-radius:12px;border:1px solid var(--line);background:var(--panel3);color:var(--text);font-weight:800;cursor:pointer}
     .admin-mini.danger{color:#ff7b72;border-color:#5b2320}
     .admin-mini.armed{background:#5b1612;color:#fff}
     .admin-danger{width:100%;min-height:52px;margin-top:8px}
@@ -297,6 +299,50 @@
       .owner h1{font-size:29px}
       .send-hero{padding:26px 16px}
     }
+
+    /* Gemini redesign trial: black + very dark brown */
+    :root{
+      --bg:#070503; --bg2:#0d0906; --panel:#140e08; --panel2:#1b130c; --panel3:#261a10;
+      --text:#f7efe4; --muted:#b3a08c; --line:#332416;
+      --accent:#c98a4b; --accent2:#8a5a2b; --accent-text:#fff7ea;
+    }
+    body{background:
+      radial-gradient(90% 42% at 85% -5%,rgba(122,72,28,.28) 0%,transparent 60%),
+      radial-gradient(80% 38% at 8% 0%,rgba(74,44,18,.22) 0%,transparent 55%),
+      var(--bg)}
+    .wrap{padding:14px 14px 118px}
+    .card,.post,.group-box,.member-card,.conversation,.admin-row{border-radius:26px;background:linear-gradient(160deg,#1a120a,#100b06);box-shadow:0 16px 38px rgba(0,0,0,.42)}
+    .btn{border-radius:18px;background:#1d140c}
+    .btn.primary,.tabs button.active,.avatar-edit,.publish-btn{background:linear-gradient(135deg,#4a2c14,#241407 70%);color:#fff3df;border:1px solid #6b4420;box-shadow:0 12px 28px rgba(0,0,0,.5)}
+    .publish-btn .plus{background:#f3e2c7;color:#2a1808}
+    .send-hero{border-radius:26px;border-color:#5a3a1c;background:
+      radial-gradient(120% 160% at 90% 0%,rgba(201,138,75,.20),transparent 55%),
+      linear-gradient(150deg,#2b1a0c,#120b05 72%);padding:24px 18px}
+    .send-hero .ring{background:linear-gradient(145deg,#5a3717,#2a1808);color:#ffe9c9;border:1px solid #7a5026;box-shadow:none}
+    .send-hero span{color:#cbb493}
+    .owner{padding-top:18px}
+    .avatar{border-radius:30px;border-color:#6b4420;background:linear-gradient(150deg,#2b1a0c,#120b05)}
+    .presence{border-color:var(--bg)}
+    .bottom-nav{inset-inline:12px;bottom:calc(10px + env(safe-area-inset-bottom));border:1px solid #3a2817;border-radius:28px;background:rgba(16,10,5,.94);padding:7px;box-shadow:0 18px 44px rgba(0,0,0,.62)}
+    .nav-item{border-radius:20px;padding:8px 2px 6px}
+    .nav-item.active{background:linear-gradient(150deg,#3d2511,#1d1107);color:#ffd9a3;border:1px solid #5a3a1c}
+    .nav-item.active::before{display:none}
+    .tabs{background:#0d0906;border-color:#332416}
+    .field,.username-wrap,.emoji-picker input{background:#120c07;border-color:#332416;border-radius:16px}
+    .field:focus{border-color:#8a5a2b}
+    .post img.main{background:#050302}
+    .reaction-chip,.icon-btn,.small-btn{background:#1d140c;border-color:#332416}
+    .reaction-chip.mine{border-color:#c98a4b;background:rgba(201,138,75,.16)}
+    .gmsg .bubble{background:#1d140c;border:1px solid #2c1e11;border-radius:20px}
+    .gmsg.me .bubble{background:linear-gradient(150deg,#3d2511,#201307);border-color:#5a3a1c}
+    .conversation.unread{border-color:#c98a4b;background:linear-gradient(145deg,#2b1a0c,#140e08)}
+    .owner-badge{background:linear-gradient(145deg,#d9a45c,#9a682f);color:#1d1107!important}
+    .admin-btn{background:linear-gradient(135deg,#3d2511,#1d1107);border-color:#6b4420;color:#ffd9a3}
+    .admin-stat b{color:#e8b878}
+    .sheet-card{background:#0d0906;border-color:#332416}
+    .gate-card{background:linear-gradient(165deg,#1c130b,#0d0906)!important;border-color:#3a2817!important}
+    .profile-cover,.account-cover{background:linear-gradient(160deg,#2b1a0c,#0d0906)}
+    .member-card .post-avatar{border-radius:22px}
   </style>
 </head>
 <body>
@@ -469,6 +515,12 @@
           <div class="admin-head"><h4>البلاغات</h4><button class="admin-mini" id="adminRefreshBtn" type="button">تحديث</button></div>
           <div id="adminReports"><p class="muted">جارٍ التحميل…</p></div>
           <div class="admin-head"><h4>الأعضاء والحظر</h4></div>
+          <div class="tabs" id="adminMemberTabs">
+            <button type="button" data-admin-filter="registered" class="active">المسجلون</button>
+            <button type="button" data-admin-filter="guest">Guest</button>
+            <button type="button" data-admin-filter="blocked">المحظورون</button>
+            <button type="button" data-admin-filter="all">الكل</button>
+          </div>
           <input class="field" id="adminSearch" placeholder="ابحث بالاسم أو @username">
           <div id="adminMembers" style="margin-top:10px"><p class="muted">جارٍ التحميل…</p></div>
           <div class="admin-head"><h4>إجراءات خطيرة</h4></div>
@@ -659,6 +711,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=35p"></script>
+  <script src="app.js?v=39p"></script>
 </body>
 </html>

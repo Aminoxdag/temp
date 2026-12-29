@@ -1066,6 +1066,7 @@
 
 
   let adminMembersCache = [];
+  let adminMemberFilter = "registered";
   async function loadAdmin() {
     if (!db || !myProfile?.is_owner) return;
     const count = (table, build) => {
@@ -1080,7 +1081,7 @@
       count("posts", (q) => q.eq("status", "visible")),
       count("group_messages"),
       count("reports"),
-      db.from("reports").select("id,created_at,reason,post:posts(id,image_path,caption,author_id),reporter:profiles!reports_reporter_id_fkey(display_name,username)")
+      db.from("reports").select("id,created_at,reason,post:posts(id,image_path,caption,author_id,created_at,author:profiles!posts_author_id_fkey(display_name,username)),reporter:profiles!reports_reporter_id_fkey(display_name,username)")
         .order("created_at", { ascending: false }).limit(50),
       db.from("profiles").select("id,display_name,username,avatar_url,is_owner,is_blocked,is_guest,last_seen,created_at")
         .order("is_owner", { ascending: false }).order("is_guest").order("last_seen", { ascending: false, nullsFirst: false }).limit(200)
@@ -1100,9 +1101,18 @@
       for (const report of reports.data) {
         const row = document.createElement("div"); row.className = "admin-row";
         const reporter = report.reporter?.display_name || "عضو";
-        row.innerHTML = `${report.post?.image_path ? `<img class="thumb" src="${esc(publicUrl(report.post.image_path))}" alt="">` : ""}
-          <span class="grow"><b>بلاغ من ${esc(reporter)}</b><small>${esc(report.post?.caption || "صورة مبلغ عنها")} • ${relTime(report.created_at)}</small></span>
+        const reporterHandle = report.reporter?.username ? ` @${report.reporter.username}` : "";
+        const author = report.post?.author?.display_name || "عضو";
+        const authorHandle = report.post?.author?.username ? ` @${report.post.author.username}` : "";
+        row.innerHTML = `${report.post?.image_path ? `<img class="thumb" src="${esc(publicUrl(report.post.image_path))}" alt="الصورة المبلغ عنها" style="cursor:zoom-in">` : ""}
+          <span class="grow"><b>🚩 بلّغ: ${esc(reporter)}${esc(reporterHandle)}</b>
+          <small>على صورة: ${esc(author)}${esc(authorHandle)}</small>
+          <small>وصف الصورة: ${esc(report.post?.caption || "بدون وصف")}</small>
+          ${report.reason ? `<small>سبب البلاغ: ${esc(report.reason)}</small>` : ""}
+          <small>وقت البلاغ: ${relTime(report.created_at)}${report.post?.created_at ? ` • نُشرت الصورة ${relTime(report.post.created_at)}` : ""}</small></span>
           <span class="admin-actions"></span>`;
+        const thumb = row.querySelector("img.thumb");
+        if (thumb) thumb.onclick = () => openViewer(thumb.src);
         const actions = row.querySelector(".admin-actions");
         if (report.post?.id) {
           const del = document.createElement("button");
@@ -1133,18 +1143,24 @@
   function renderAdminMembers() {
     const box = $("adminMembers");
     const term = ($("adminSearch").value || "").trim().toLowerCase().replace(/^@/, "");
-    const list = adminMembersCache.filter((person) => !term
+    const byFilter = adminMembersCache.filter((person) =>
+      adminMemberFilter === "all" ? true
+      : adminMemberFilter === "registered" ? !person.is_guest
+      : adminMemberFilter === "guest" ? person.is_guest
+      : person.is_blocked);
+    const list = byFilter.filter((person) => !term
       || (person.display_name || "").toLowerCase().includes(term)
-      || (person.username || "").toLowerCase().includes(term)).slice(0, 60);
+      || (person.username || "").toLowerCase().includes(term)).slice(0, 200);
     if (!list.length) { box.innerHTML = `<p class="muted">لا نتائج.</p>`; return; }
-    box.innerHTML = "";
+    box.innerHTML = `<p class="muted">عرض ${list.length} من ${byFilter.length}</p>`;
     for (const person of list) {
       const name = person.display_name || guestName(person.id);
       const row = document.createElement("div"); row.className = "admin-row";
-      row.innerHTML = `<span class="post-avatar${person.is_owner ? " owner-ring" : ""}">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
-        <span class="grow"><b>${esc(name)}${person.is_owner ? ' <span class="owner-badge">Owner</span>' : ""}</b>
-        <small>${person.username ? "@" + esc(person.username) + " • " : ""}${person.is_guest ? "Guest" : "مسجل"}${person.is_blocked ? " • محظور" : ""}${onlineIds.has(person.id) ? " • متصل الآن" : person.last_seen ? " • آخر ظهور " + relTime(person.last_seen) : ""}</small></span>
+      row.innerHTML = `<span class="post-avatar admin-person${person.is_owner ? " owner-ring" : ""}" title="فتح صفحة حسابه">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
+        <span class="grow admin-person" title="فتح صفحة حسابه"><b>${esc(name)}${person.is_owner ? ' <span class="owner-badge">Owner</span>' : ""}</b>
+        <small>${person.username ? "@" + esc(person.username) + " • " : ""}${person.is_guest ? "Guest" : "مسجل"}${person.is_blocked ? " • محظور" : ""}${onlineIds.has(person.id) ? " • متصل الآن" : person.last_seen ? " • آخر ظهور " + relTime(person.last_seen) : ""}${person.created_at ? " • انضم " + relTime(person.created_at) : ""}</small></span>
         <span class="admin-actions"></span>`;
+      row.querySelectorAll(".admin-person").forEach((el) => el.onclick = () => openProfile(person));
       const actions = row.querySelector(".admin-actions");
       if (!person.is_owner) {
         const ban = document.createElement("button");
@@ -1257,6 +1273,11 @@
   };
   $("adminRefreshBtn").onclick = loadAdmin;
   $("adminSearch").oninput = renderAdminMembers;
+  document.querySelectorAll("[data-admin-filter]").forEach((btn) => btn.onclick = () => {
+    adminMemberFilter = btn.dataset.adminFilter;
+    document.querySelectorAll("[data-admin-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+    renderAdminMembers();
+  });
   $("adminClearGroupBtn").onclick = async (event) => {
     if (!armConfirm(event.currentTarget, "اضغط مرة ثانية لحذف كل الرسائل")) return;
     const { error } = await db.from("group_messages").delete().neq("id", "00000000-0000-0000-0000-000000000000");
