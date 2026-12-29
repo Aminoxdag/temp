@@ -148,11 +148,6 @@
       $("accountSub").textContent = isOwner ? "صاحب الموقع • متصل الآن" : "مسجل دخولك";
       if ($("page-account").classList.contains("active")) loadAccountPhotos();
     }
-    $("topIdentity").textContent = permanent
-      ? (myProfile?.username ? `@${myProfile.username}` : myProfile?.display_name || "حسابك")
-      : `زائر ${guestName(me?.id || "").replace("Guest ", "")}`;
-    $("topIdentityDot").textContent = permanent
-      ? (myProfile?.display_name || "ح").trim().slice(0, 1).toUpperCase() : "G";
     $("adminToggleBtn").classList.toggle("hidden", !isOwner);
     if (!isOwner) $("adminPanel").classList.add("hidden");
     $("loginCard").classList.toggle("hidden", permanent);
@@ -1001,7 +996,6 @@
     $("privateFile").click();
   };
   $("publicBtn").onclick = choosePublic;
-  $("homePublishBtn").onclick = choosePublic;
   $("refreshFeedBtn").onclick = async () => {
     const btn = $("refreshFeedBtn");
     btn.disabled = true;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#070503">
+  <meta name="theme-color" content="#08080b">
   <title>kttatsa - مشهورات</title>
   <meta name="description" content="kttatsa - مشهورات | صور ودردشة جماعية ومحادثات خاصة">
   <meta property="og:type" content="website">
@@ -299,116 +299,10 @@
       .owner h1{font-size:29px}
       .send-hero{padding:26px 16px}
     }
-
-    /* Gemini redesign trial: black + very dark brown */
-    :root{
-      --bg:#070503; --bg2:#0d0906; --panel:#140e08; --panel2:#1b130c; --panel3:#261a10;
-      --text:#f7efe4; --muted:#b3a08c; --line:#332416;
-      --accent:#c98a4b; --accent2:#8a5a2b; --accent-text:#fff7ea;
-    }
-    body{background:
-      radial-gradient(90% 42% at 85% -5%,rgba(122,72,28,.28) 0%,transparent 60%),
-      radial-gradient(80% 38% at 8% 0%,rgba(74,44,18,.22) 0%,transparent 55%),
-      var(--bg)}
-    .wrap{padding:14px 14px 118px}
-    .card,.post,.group-box,.member-card,.conversation,.admin-row{border-radius:26px;background:linear-gradient(160deg,#1a120a,#100b06);box-shadow:0 16px 38px rgba(0,0,0,.42)}
-    .btn{border-radius:18px;background:#1d140c}
-    .btn.primary,.tabs button.active,.avatar-edit,.publish-btn{background:linear-gradient(135deg,#4a2c14,#241407 70%);color:#fff3df;border:1px solid #6b4420;box-shadow:0 12px 28px rgba(0,0,0,.5)}
-    .publish-btn .plus{background:#f3e2c7;color:#2a1808}
-    .send-hero{border-radius:26px;border-color:#5a3a1c;background:
-      radial-gradient(120% 160% at 90% 0%,rgba(201,138,75,.20),transparent 55%),
-      linear-gradient(150deg,#2b1a0c,#120b05 72%);padding:24px 18px}
-    .send-hero .ring{background:linear-gradient(145deg,#5a3717,#2a1808);color:#ffe9c9;border:1px solid #7a5026;box-shadow:none}
-    .send-hero span{color:#cbb493}
-    .owner{padding-top:18px}
-    .avatar{border-radius:30px;border-color:#6b4420;background:linear-gradient(150deg,#2b1a0c,#120b05)}
-    .presence{border-color:var(--bg)}
-    .bottom-nav{inset-inline:12px;bottom:calc(10px + env(safe-area-inset-bottom));border:1px solid #3a2817;border-radius:28px;background:rgba(16,10,5,.94);padding:7px;box-shadow:0 18px 44px rgba(0,0,0,.62)}
-    .nav-item{border-radius:20px;padding:8px 2px 6px}
-    .nav-item.active{background:linear-gradient(150deg,#3d2511,#1d1107);color:#ffd9a3;border:1px solid #5a3a1c}
-    .nav-item.active::before{display:none}
-    .tabs{background:#0d0906;border-color:#332416}
-    .field,.username-wrap,.emoji-picker input{background:#120c07;border-color:#332416;border-radius:16px}
-    .field:focus{border-color:#8a5a2b}
-    .post img.main{background:#050302}
-    .reaction-chip,.icon-btn,.small-btn{background:#1d140c;border-color:#332416}
-    .reaction-chip.mine{border-color:#c98a4b;background:rgba(201,138,75,.16)}
-    .gmsg .bubble{background:#1d140c;border:1px solid #2c1e11;border-radius:20px}
-    .gmsg.me .bubble{background:linear-gradient(150deg,#3d2511,#201307);border-color:#5a3a1c}
-    .conversation.unread{border-color:#c98a4b;background:linear-gradient(145deg,#2b1a0c,#140e08)}
-    .owner-badge{background:linear-gradient(145deg,#d9a45c,#9a682f);color:#1d1107!important}
-    .admin-btn{background:linear-gradient(135deg,#3d2511,#1d1107);border-color:#6b4420;color:#ffd9a3}
-    .admin-stat b{color:#e8b878}
-    .sheet-card{background:#0d0906;border-color:#332416}
-    .gate-card{background:linear-gradient(165deg,#1c130b,#0d0906)!important;border-color:#3a2817!important}
-    .profile-cover,.account-cover{background:linear-gradient(160deg,#2b1a0c,#0d0906)}
-    .member-card .post-avatar{border-radius:22px}
-
-    /* Gemini layout: top bar, horizontal owner card, pill actions */
-    .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 16px}
-    .brand{display:flex;align-items:center;gap:10px}
-    .brand-mark{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-size:24px;font-weight:900;color:#ffe9c9;background:linear-gradient(145deg,#5a3717,#241407);border:1px solid #7a5026}
-    .brand b{display:block;font-size:20px;line-height:1.1}
-    .brand span{display:block;color:var(--muted);font-size:12px;letter-spacing:.6px}
-    .identity-pill{display:flex;align-items:center;gap:8px;background:#140e08;border:1px solid #332416;border-radius:999px;padding:6px 12px 6px 7px;font-weight:800;font-size:13px}
-    .identity-pill .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#5a3717,#241407);color:#ffe9c9;font-size:12px}
-    .owner{flex-direction:row;align-items:center;text-align:right;gap:16px;padding:20px;border:1px solid #3a2817;border-radius:28px;background:
-      radial-gradient(110% 150% at 100% 0%,rgba(201,138,75,.18),transparent 55%),
-      repeating-radial-gradient(120% 90% at 110% -20%,transparent 0 26px,rgba(201,138,75,.07) 27px 28px),
-      linear-gradient(155deg,#21150b,#0f0a05 75%);box-shadow:0 18px 42px rgba(0,0,0,.5)}
-    .owner .avatar{width:92px;height:92px;border-radius:26px;font-size:36px}
-    .owner-info{flex:1;min-width:0}
-    .owner h1{font-size:27px;margin:0;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-    .owner-handle{color:var(--muted);direction:ltr;text-align:right;font-size:15px;margin:3px 0 8px}
-    .send-hero{flex-direction:row;justify-content:center;padding:21px 18px;border-radius:22px;margin-top:16px;background:linear-gradient(135deg,#5a3717,#2a1808 75%);border-color:#7a5026}
-    .send-hero .ring{width:auto;height:auto;background:none;border:0;box-shadow:none;color:#ffe9c9}
-    .send-hero b{font-size:21px}
-    .send-hero span.sub{display:none}
-    .home-publish{width:100%;min-height:62px;border-radius:22px;margin-top:12px;font-size:18px}
-    .page-head{align-items:flex-start;flex-wrap:wrap}
-    .page-head h2{font-size:27px}
-    .post{border-radius:28px}
-    .post-meta{padding:15px 16px}
-    .group-box{border-radius:28px}
-    .member-card{border-radius:26px;padding:20px 8px 16px}
-
-    /* Final color: everything black, buttons/icons one dark accent */
-    :root{
-      --bg:#000; --bg2:#050505; --panel:#0a0a0a; --panel2:#101010; --panel3:#171717;
-      --text:#f2f2f2; --muted:#9a9a9a; --line:#222;
-      --accent:#7a4a21; --accent2:#4a2c12; --accent-text:#f5e8d8;
-    }
-    body{background:#000}
-    .card,.post,.group-box,.member-card,.conversation,.admin-row{background:#0a0a0a;box-shadow:none}
-    .brand-mark,.identity-pill .dot,.send-hero .ring{background:linear-gradient(145deg,#3a2410,#1a0f05);border-color:#4a2f16;color:#e8c9a0}
-    .identity-pill,.field,.username-wrap,.emoji-picker input,.tabs{background:#080808;border-color:#222}
-    .owner{background:linear-gradient(155deg,#0d0d0d,#000 78%);border-color:#262626;box-shadow:none}
-    .avatar{background:#101010;border-color:#3a2410}
-    .btn{background:#101010;border-color:#262626}
-    .btn.primary,.tabs button.active,.avatar-edit,.publish-btn,.send-hero{background:linear-gradient(135deg,#3a2410,#1c1006 75%);border-color:#4a2f16;color:#f5e8d8;box-shadow:none}
-    .publish-btn .plus{background:#e8c9a0;color:#1c1006}
-    .bottom-nav{background:rgba(5,5,5,.96);border-color:#262626}
-    .nav-item.active{background:#1c1006;border-color:#4a2f16;color:#e8c9a0}
-    .reaction-chip,.icon-btn,.small-btn,.admin-stat,.admin-mini{background:#101010;border-color:#262626}
-    .gmsg .bubble{background:#101010;border-color:#222}
-    .gmsg.me .bubble{background:#1c1006;border-color:#4a2f16}
-    .conversation.unread{background:#120b05;border-color:#7a4a21}
-    .owner-badge{background:linear-gradient(145deg,#8a5a2b,#5a3717);color:#fff3df!important}
-    .owner-name{color:#d9a45c!important}
-    .admin-btn{background:#1c1006;border-color:#4a2f16;color:#e8c9a0}
-    .admin-stat b{color:#d9a45c}
-    .sheet-card,.gate-card{background:#050505!important;border-color:#262626!important}
-    .profile-cover,.account-cover{background:linear-gradient(160deg,#141414,#000)}
-    .rules-btn{border-color:#7a4a21;background:rgba(122,74,33,.14);color:#d9a45c}
-    .back-btn,.gate-rules a{color:#d9a45c}
   </style>
 </head>
 <body>
   <main class="wrap">
-    <header class="topbar">
-      <div class="brand"><span class="brand-mark">K</span><span><b>kttatsa</b><span>مشهورات</span></span></div>
-      <div class="identity-pill"><span id="topIdentity">زائر</span><span class="dot" id="topIdentityDot">G</span></div>
-    </header>
     <!-- Home -->
     <section class="page active" id="page-home">
       <div class="owner" aria-label="حساب صاحب الموقع">
@@ -416,11 +310,8 @@
           <div class="avatar" id="ownerAvatar">O</div>
           <span class="presence" id="ownerPresence"></span>
         </div>
-        <div class="owner-info">
-          <h1><span id="ownerName">Ooi</span><span class="owner-badge">Owner</span></h1>
-          <div class="owner-handle">@kttatsa</div>
-          <div class="status"><span class="dot" id="ownerDot"></span><span id="ownerStatus">جارٍ الاتصال…</span></div>
-        </div>
+        <h1 id="ownerName">Ooi</h1>
+        <div class="status"><span class="dot" id="ownerDot"></span><span id="ownerStatus">جارٍ الاتصال…</span></div>
       </div>
 
       <div class="setup" id="setupBox">
@@ -433,10 +324,9 @@
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.6"/><path d="M8.5 6l1.2-2h4.6L15.5 6"/></svg>
         </span>
         <b>ارسل صورة مشهورتك</b>
-        <span class="sub">اضغط هنا واختر صورة من جهازك، توصلني وحدي وتفتح بيننا محادثة خاصة فورًا</span>
+        <span>اضغط هنا واختر صورة من جهازك،<br>توصلني وحدي وتفتح بيننا محادثة خاصة فورًا</span>
       </button>
-      <button class="btn home-publish" id="homePublishBtn" type="button">نشر صورة عامة</button>
-      <p class="home-note">صورك الخاصة ما تظهر لأي أحد غيري، والصور العامة تلقاها في قسم «الصور».</p>
+      <p class="home-note">صورك الخاصة ما تظهر لأي أحد غيري.<br>والصور العامة تلقاها في صفحة «الصور» تحت.</p>
     </section>
 
     <!-- Public photos -->
@@ -777,6 +667,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=41p"></script>
+  <script src="app.js?v=38p"></script>
 </body>
 </html>
