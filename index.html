@@ -371,6 +371,36 @@
     .post-meta{padding:15px 16px}
     .group-box{border-radius:28px}
     .member-card{border-radius:26px;padding:20px 8px 16px}
+
+    /* Final color: everything black, buttons/icons one dark accent */
+    :root{
+      --bg:#000; --bg2:#050505; --panel:#0a0a0a; --panel2:#101010; --panel3:#171717;
+      --text:#f2f2f2; --muted:#9a9a9a; --line:#222;
+      --accent:#7a4a21; --accent2:#4a2c12; --accent-text:#f5e8d8;
+    }
+    body{background:#000}
+    .card,.post,.group-box,.member-card,.conversation,.admin-row{background:#0a0a0a;box-shadow:none}
+    .brand-mark,.identity-pill .dot,.send-hero .ring{background:linear-gradient(145deg,#3a2410,#1a0f05);border-color:#4a2f16;color:#e8c9a0}
+    .identity-pill,.field,.username-wrap,.emoji-picker input,.tabs{background:#080808;border-color:#222}
+    .owner{background:linear-gradient(155deg,#0d0d0d,#000 78%);border-color:#262626;box-shadow:none}
+    .avatar{background:#101010;border-color:#3a2410}
+    .btn{background:#101010;border-color:#262626}
+    .btn.primary,.tabs button.active,.avatar-edit,.publish-btn,.send-hero{background:linear-gradient(135deg,#3a2410,#1c1006 75%);border-color:#4a2f16;color:#f5e8d8;box-shadow:none}
+    .publish-btn .plus{background:#e8c9a0;color:#1c1006}
+    .bottom-nav{background:rgba(5,5,5,.96);border-color:#262626}
+    .nav-item.active{background:#1c1006;border-color:#4a2f16;color:#e8c9a0}
+    .reaction-chip,.icon-btn,.small-btn,.admin-stat,.admin-mini{background:#101010;border-color:#262626}
+    .gmsg .bubble{background:#101010;border-color:#222}
+    .gmsg.me .bubble{background:#1c1006;border-color:#4a2f16}
+    .conversation.unread{background:#120b05;border-color:#7a4a21}
+    .owner-badge{background:linear-gradient(145deg,#8a5a2b,#5a3717);color:#fff3df!important}
+    .owner-name{color:#d9a45c!important}
+    .admin-btn{background:#1c1006;border-color:#4a2f16;color:#e8c9a0}
+    .admin-stat b{color:#d9a45c}
+    .sheet-card,.gate-card{background:#050505!important;border-color:#262626!important}
+    .profile-cover,.account-cover{background:linear-gradient(160deg,#141414,#000)}
+    .rules-btn{border-color:#7a4a21;background:rgba(122,74,33,.14);color:#d9a45c}
+    .back-btn,.gate-rules a{color:#d9a45c}
   </style>
 </head>
 <body>
@@ -747,6 +777,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=40p"></script>
+  <script src="app.js?v=41p"></script>
 </body>
 </html>
