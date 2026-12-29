@@ -109,15 +109,48 @@
   }
   const cleanUsername = (raw) => (raw || "").trim().toLowerCase().replace(/^@/, "");
 
+  let accountPhotosToken = 0;
+  async function loadAccountPhotos() {
+    if (!db || !me || !isPermanent()) return;
+    const token = ++accountPhotosToken;
+    const grid = $("accountGrid");
+    if (!grid.children.length) grid.innerHTML = `<p class="grid-empty">جارٍ تحميل صورك…</p>`;
+    const { data, error } = await db.from("posts").select("id,image_path")
+      .eq("author_id", me.id).eq("status", "visible")
+      .order("created_at", { ascending: false }).limit(60);
+    if (token !== accountPhotosToken) return;
+    if (error) { grid.innerHTML = `<p class="grid-empty">تعذر تحميل صورك، حدّث الصفحة</p>`; return; }
+    const mine = data || [];
+    $("accountPhotosCount").textContent = mine.length ? `(${mine.length})` : "";
+    grid.innerHTML = mine.map((post) =>
+      `<img loading="lazy" decoding="async" src="${esc(publicUrl(post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورتي المنشورة">`).join("")
+      || `<p class="grid-empty">ما نشرت صور بعد<br>انشر أول صورة من قسم الصور وتظهر هنا</p>`;
+  }
+
   function renderAccount() {
     const isOwner = Boolean(myProfile?.is_owner);
     const permanent = isPermanent();
     if (permanent) {
       setAvatar($("accountAvatar"), myProfile, "O");
-      $("accountName").textContent = myProfile?.display_name || "حسابك";
+      const cover = $("accountCover");
+      cover.querySelector("img")?.remove();
+      if (myProfile?.cover_url) {
+        const img = document.createElement("img");
+        img.src = myProfile.cover_url;
+        img.alt = "";
+        cover.prepend(img);
+      }
+      $("accountCoverHint").classList.toggle("hidden", Boolean(myProfile?.cover_url));
+      $("accountName").innerHTML = isOwner
+        ? `<span class="owner-name">${esc(myProfile?.display_name || "حسابك")}</span><span class="owner-badge">Owner</span>`
+        : esc(myProfile?.display_name || "حسابك");
+      $("accountHandle").textContent = myProfile?.username ? `@${myProfile.username}` : "بدون اسم مستخدم بعد";
       $("accountSub").textContent = isOwner ? "صاحب الموقع • متصل الآن" : "مسجل دخولك";
+      if ($("page-account").classList.contains("active")) loadAccountPhotos();
     }
-    $("loginForm").classList.toggle("hidden", permanent);
+    $("adminToggleBtn").classList.toggle("hidden", !isOwner);
+    if (!isOwner) $("adminPanel").classList.add("hidden");
+    $("loginCard").classList.toggle("hidden", permanent);
     $("ownerSettings").classList.toggle("hidden", !permanent);
     $("loginTitle").textContent = permanent
       ? (isOwner ? "حسابك • صاحب الموقع" : "حسابك")
@@ -126,7 +159,7 @@
       $("displayNameInput").value = myProfile?.display_name || "";
       $("usernameInput").value = myProfile?.username || "";
       $("usernameStatus").textContent = myProfile?.username
-        ? `رابط ملفك: kttatsa.pages.dev/${myProfile.username}`
+        ? `رابط ملفك: kttatsa.pages.dev/@${myProfile.username}`
         : "اسمك الفريد من 3 إلى 24 حرفًا أو رقمًا، ويصير رابط ملفك.";
       $("usernameStatus").className = "username-status" + (myProfile?.username ? " ok" : "");
       $("saveUsernameBtn").textContent = myProfile?.username ? "تغيير الـ username" : "حجز الـ username";
@@ -160,7 +193,7 @@
     const mine = me && post.author_id === me.id;
     const canModerate = myProfile?.is_owner;
     return `<article class="post" data-post="${post.id}">
-      <img class="main" loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة منشورة">
+      <img class="main" loading="lazy" decoding="async" src="${esc(publicUrl(post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة منشورة">
       <div class="post-meta">
         <button class="author-link" data-author="${post.author_id}" type="button" aria-label="مراسلة ${esc(name)} خاصة">
           <span class="post-avatar${author.is_owner ? " owner-ring" : ""}">${author.avatar_url ? `<img src="${esc(author.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
@@ -432,25 +465,43 @@
     btn.disabled = true;
     btn.textContent = "جارٍ النشر…";
     try {
+      const original = selectedPublicFile;
+      if (!original.type.startsWith("image/")) throw new Error("اختر ملف صورة");
       const id = crypto.randomUUID();
-      const [main, thumb] = await Promise.all([
-        compressImage(selectedPublicFile, 1600, 0.84),
-        compressImage(selectedPublicFile, 720, 0.76)
-      ]);
+      const extByType = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
+      const ext = extByType[original.type] || (original.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      // Secondary thumbnail only; the grid and viewer show the original file.
+      const thumb = await compressImage(original, 1080, 0.86).catch(() => null);
       let imagePath;
       let thumbPath;
+      let compressedFallback = false;
+      const tryUpload = async (blob, name, contentType) => {
+        try {
+          const uploaded = await uploadPublicImage(blob, name);
+          return { imagePath: uploaded.url, thumbPath: uploaded.thumb };
+        } catch (uploadError) {
+          console.warn(uploadError);
+          const path = `${me.id}/${name}`;
+          const result = await db.storage.from("public-posts").upload(path, blob, { contentType });
+          if (result.error) throw result.error;
+          let thumbResultPath = path;
+          if (thumb) {
+            thumbResultPath = `${me.id}/${id}-thumb.webp`;
+            const thumbResult = await db.storage.from("public-posts").upload(thumbResultPath, thumb, { contentType: "image/webp" });
+            if (thumbResult.error) thumbResultPath = path;
+          }
+          return { imagePath: path, thumbPath: thumbResultPath };
+        }
+      };
       try {
-        const uploaded = await uploadPublicImage(main, `${id}.webp`);
-        imagePath = uploaded.url;
-        thumbPath = uploaded.thumb;
-      } catch (uploadError) {
-        console.warn(uploadError);
-        imagePath = `${me.id}/${id}.webp`;
-        thumbPath = `${me.id}/${id}-thumb.webp`;
-        let uploaded = await db.storage.from("public-posts").upload(imagePath, main, { contentType: "image/webp" });
-        if (uploaded.error) throw uploaded.error;
-        uploaded = await db.storage.from("public-posts").upload(thumbPath, thumb, { contentType: "image/webp" });
-        if (uploaded.error) throw uploaded.error;
+        // Original bytes, unchanged: no resize, no recompression.
+        ({ imagePath, thumbPath } = await tryUpload(original, `${id}.${ext}`, original.type || "image/jpeg"));
+      } catch (originalError) {
+        // Both hosts rejected the original (size/format limit): last resort only.
+        console.warn(originalError);
+        const main = await compressImage(original, 1920, 0.9);
+        ({ imagePath, thumbPath } = await tryUpload(main, `${id}.webp`, "image/webp"));
+        compressedFallback = true;
       }
       const result = await db.from("posts").insert({
         author_id: me.id,
@@ -462,7 +513,9 @@
       closeSheet("publishSheet");
       $("captionInput").value = "";
       selectedPublicFile = null;
-      toast("نُشرت الصورة للجميع");
+      toast(compressedFallback
+        ? "نُشرت الصورة، لكن حجمها الأصلي أكبر من حد الرفع فنُشرت بجودة عالية مضغوطة"
+        : "نُشرت الصورة بجودتها الأصلية");
       await loadFeed();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
@@ -557,6 +610,32 @@
         div.appendChild(img);
       } else {
         div.append(document.createTextNode(message.body || ""));
+      }
+      if (myProfile?.is_owner) {
+        const actions = document.createElement("div");
+        actions.className = "gmsg-actions";
+        const del = document.createElement("button");
+        del.type = "button"; del.textContent = "حذف الرسالة";
+        del.onclick = async () => {
+          if (!armConfirm(del, "اضغط مرة ثانية للحذف")) return;
+          const { error } = await db.from("group_messages").delete().eq("id", message.id);
+          toast(error ? "تعذر حذف الرسالة" : "حُذفت الرسالة");
+          if (!error) loadGroup();
+        };
+        actions.appendChild(del);
+        if (!mine && !sender.is_owner) {
+          const ban = document.createElement("button");
+          ban.type = "button"; ban.textContent = "حظر المرسل";
+          ban.onclick = async () => {
+            if (!armConfirm(ban, "اضغط مرة ثانية للحظر")) return;
+            const { error } = await db.from("profiles").update({ is_blocked: true }).eq("id", message.sender_id);
+            if (!error) await db.from("posts").update({ status: "hidden" }).eq("author_id", message.sender_id);
+            toast(error ? "تعذر الحظر" : "تم حظر المرسل وإخفاء صوره");
+            if (!error) loadFeed();
+          };
+          actions.appendChild(ban);
+        }
+        bubble.appendChild(actions);
       }
       const time = document.createElement("time");
       time.textContent = `${clock(message.created_at)}${message.sender_id === me.id && message.read_at ? " • تمت القراءة" : ""}`;
@@ -714,7 +793,7 @@
     if (owner && owner.id !== me.id && !byId.has(owner.id)) byId.set(owner.id, owner);
 
     const list = $("conversationList");
-    list.innerHTML = convResult.data?.length ? "" : `<p class="muted">لا توجد محادثات خاصة بعد. اختر أي عضو تحت وابدأ معه.</p>`;
+    list.innerHTML = convResult.data?.length ? "" : `<p class="muted">لا توجد محادثات خاصة بعد. اضغط صورة أي عضو في الصور أو الأعضاء وابدأ معه.</p>`;
     for (const conversation of convResult.data || []) {
       const otherId = conversation.guest_id === me.id ? conversation.owner_id : conversation.guest_id;
       const other = byId.get(otherId) || { id: otherId, display_name: guestName(otherId) };
@@ -733,13 +812,6 @@
       list.appendChild(row);
     }
 
-    const peopleList = $("peopleList");
-    peopleList.innerHTML = people.length ? "" : `<p class="muted">لا يوجد أعضاء بعد.</p>`;
-    for (const person of people) {
-      peopleList.appendChild(personRow(person,
-        onlineIds.has(person.id) ? "متصل الآن" : person.last_seen ? `آخر ظهور ${relTime(person.last_seen)}` : "اضغط للمراسلة",
-        () => openProfile(person)));
-    }
   }
 
   async function loadGroup() {
@@ -783,6 +855,32 @@
         bubble.appendChild(img);
       } else {
         bubble.append(document.createTextNode(message.body || ""));
+      }
+      if (myProfile?.is_owner) {
+        const actions = document.createElement("div");
+        actions.className = "gmsg-actions";
+        const del = document.createElement("button");
+        del.type = "button"; del.textContent = "حذف الرسالة";
+        del.onclick = async () => {
+          if (!armConfirm(del, "اضغط مرة ثانية للحذف")) return;
+          const { error } = await db.from("group_messages").delete().eq("id", message.id);
+          toast(error ? "تعذر حذف الرسالة" : "حُذفت الرسالة");
+          if (!error) loadGroup();
+        };
+        actions.appendChild(del);
+        if (!mine && !sender.is_owner) {
+          const ban = document.createElement("button");
+          ban.type = "button"; ban.textContent = "حظر المرسل";
+          ban.onclick = async () => {
+            if (!armConfirm(ban, "اضغط مرة ثانية للحظر")) return;
+            const { error } = await db.from("profiles").update({ is_blocked: true }).eq("id", message.sender_id);
+            if (!error) await db.from("posts").update({ status: "hidden" }).eq("author_id", message.sender_id);
+            toast(error ? "تعذر الحظر" : "تم حظر المرسل وإخفاء صوره");
+            if (!error) loadFeed();
+          };
+          actions.appendChild(ban);
+        }
+        bubble.appendChild(actions);
       }
       const time = document.createElement("time");
       time.textContent = clock(message.created_at);
@@ -874,6 +972,7 @@
     }
     if (name === "photos") loadFeed();
     if (name === "members") loadMembers();
+    if (name === "account") renderAccount();
   }
   document.querySelectorAll(".nav-item").forEach((item) => item.onclick = () => {
     if (location.pathname !== "/") history.pushState({}, "", "/");
@@ -965,6 +1064,114 @@
     else loadMessages();
   };
 
+
+  let adminMembersCache = [];
+  async function loadAdmin() {
+    if (!db || !myProfile?.is_owner) return;
+    const count = (table, build) => {
+      let q = db.from(table).select("id", { count: "exact", head: true });
+      if (build) q = build(q);
+      return q;
+    };
+    const [registered, guests, blocked, postsCount, groupCount, reportsCount, reports, members] = await Promise.all([
+      count("profiles", (q) => q.eq("is_guest", false)),
+      count("profiles", (q) => q.eq("is_guest", true)),
+      count("profiles", (q) => q.eq("is_blocked", true)),
+      count("posts", (q) => q.eq("status", "visible")),
+      count("group_messages"),
+      count("reports"),
+      db.from("reports").select("id,created_at,reason,post:posts(id,image_path,caption,author_id),reporter:profiles!reports_reporter_id_fkey(display_name,username)")
+        .order("created_at", { ascending: false }).limit(50),
+      db.from("profiles").select("id,display_name,username,avatar_url,is_owner,is_blocked,is_guest,last_seen,created_at")
+        .order("is_owner", { ascending: false }).order("is_guest").order("last_seen", { ascending: false, nullsFirst: false }).limit(200)
+    ]);
+    const stats = [
+      [registered.count ?? "—", "حساب مسجل"], [guests.count ?? "—", "هوية Guest"],
+      [postsCount.count ?? "—", "صورة ظاهرة"], [groupCount.count ?? "—", "رسالة في الشات العام"],
+      [reportsCount.count ?? "—", "بلاغ"], [blocked.count ?? "—", "محظور"]
+    ];
+    $("adminStats").innerHTML = stats.map(([n, label]) =>
+      `<div class="admin-stat"><b>${esc(n)}</b><span>${label}</span></div>`).join("");
+    const box = $("adminReports");
+    if (reports.error) box.innerHTML = `<p class="muted">تعذر تحميل البلاغات.</p>`;
+    else if (!reports.data?.length) box.innerHTML = `<p class="muted">لا توجد بلاغات. 🎉</p>`;
+    else {
+      box.innerHTML = "";
+      for (const report of reports.data) {
+        const row = document.createElement("div"); row.className = "admin-row";
+        const reporter = report.reporter?.display_name || "عضو";
+        row.innerHTML = `${report.post?.image_path ? `<img class="thumb" src="${esc(publicUrl(report.post.image_path))}" alt="">` : ""}
+          <span class="grow"><b>بلاغ من ${esc(reporter)}</b><small>${esc(report.post?.caption || "صورة مبلغ عنها")} • ${relTime(report.created_at)}</small></span>
+          <span class="admin-actions"></span>`;
+        const actions = row.querySelector(".admin-actions");
+        if (report.post?.id) {
+          const del = document.createElement("button");
+          del.className = "admin-mini danger"; del.type = "button"; del.textContent = "حذف الصورة";
+          del.onclick = async () => {
+            if (!armConfirm(del, "تأكيد الحذف؟")) return;
+            const { error } = await db.from("posts").delete().eq("id", report.post.id);
+            toast(error ? "تعذر حذف الصورة" : "حُذفت الصورة والبلاغ");
+            if (!error) { loadAdmin(); loadFeed(); }
+          };
+          actions.appendChild(del);
+        }
+        const dismiss = document.createElement("button");
+        dismiss.className = "admin-mini"; dismiss.type = "button"; dismiss.textContent = "تجاهل البلاغ";
+        dismiss.onclick = async () => {
+          const { error } = await db.from("reports").delete().eq("id", report.id);
+          toast(error ? "تعذر تجاهل البلاغ، صلاحية الحذف غير مفعلة بعد" : "تم تجاهل البلاغ");
+          if (!error) loadAdmin();
+        };
+        actions.appendChild(dismiss);
+        box.appendChild(row);
+      }
+    }
+    adminMembersCache = members.data || [];
+    renderAdminMembers();
+  }
+
+  function renderAdminMembers() {
+    const box = $("adminMembers");
+    const term = ($("adminSearch").value || "").trim().toLowerCase().replace(/^@/, "");
+    const list = adminMembersCache.filter((person) => !term
+      || (person.display_name || "").toLowerCase().includes(term)
+      || (person.username || "").toLowerCase().includes(term)).slice(0, 60);
+    if (!list.length) { box.innerHTML = `<p class="muted">لا نتائج.</p>`; return; }
+    box.innerHTML = "";
+    for (const person of list) {
+      const name = person.display_name || guestName(person.id);
+      const row = document.createElement("div"); row.className = "admin-row";
+      row.innerHTML = `<span class="post-avatar${person.is_owner ? " owner-ring" : ""}">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
+        <span class="grow"><b>${esc(name)}${person.is_owner ? ' <span class="owner-badge">Owner</span>' : ""}</b>
+        <small>${person.username ? "@" + esc(person.username) + " • " : ""}${person.is_guest ? "Guest" : "مسجل"}${person.is_blocked ? " • محظور" : ""}${onlineIds.has(person.id) ? " • متصل الآن" : person.last_seen ? " • آخر ظهور " + relTime(person.last_seen) : ""}</small></span>
+        <span class="admin-actions"></span>`;
+      const actions = row.querySelector(".admin-actions");
+      if (!person.is_owner) {
+        const ban = document.createElement("button");
+        ban.className = "admin-mini" + (person.is_blocked ? "" : " danger"); ban.type = "button";
+        ban.textContent = person.is_blocked ? "رفع الحظر" : "حظر";
+        ban.onclick = async () => {
+          if (!person.is_blocked && !armConfirm(ban, "تأكيد الحظر؟")) return;
+          const { error } = await db.from("profiles").update({ is_blocked: !person.is_blocked }).eq("id", person.id);
+          if (!error && !person.is_blocked) await db.from("posts").update({ status: "hidden" }).eq("author_id", person.id);
+          toast(error ? "تعذر تنفيذ الحظر" : person.is_blocked ? "رُفع الحظر" : "تم الحظر وإخفاء صوره");
+          if (!error) { loadAdmin(); loadFeed(); }
+        };
+        actions.appendChild(ban);
+        const purge = document.createElement("button");
+        purge.className = "admin-mini danger"; purge.type = "button"; purge.textContent = "حذف رسائله العامة";
+        purge.onclick = async () => {
+          if (!armConfirm(purge, "تأكيد حذف رسائله؟")) return;
+          const { error } = await db.from("group_messages").delete().eq("sender_id", person.id);
+          toast(error ? "تعذر حذف رسائله" : "حُذفت رسائله من الشات العام");
+          if (!error) { loadAdmin(); loadGroup(); }
+        };
+        actions.appendChild(purge);
+      }
+      box.appendChild(row);
+    }
+  }
+
   // Two-tap confirmation inside the page (native confirm dialogs are unreliable
   // in some mobile/automation browsers): first tap arms the button, second runs it.
   function armConfirm(btn, label) {
@@ -1043,6 +1250,19 @@
     }
   });
 
+  $("adminToggleBtn").onclick = () => {
+    const panel = $("adminPanel");
+    panel.classList.toggle("hidden");
+    if (!panel.classList.contains("hidden")) loadAdmin();
+  };
+  $("adminRefreshBtn").onclick = loadAdmin;
+  $("adminSearch").oninput = renderAdminMembers;
+  $("adminClearGroupBtn").onclick = async (event) => {
+    if (!armConfirm(event.currentTarget, "اضغط مرة ثانية لحذف كل الرسائل")) return;
+    const { error } = await db.from("group_messages").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+    toast(error ? "تعذر حذف رسائل الشات العام" : "حُذفت كل رسائل الشات العام");
+    if (!error) { loadAdmin(); loadGroup(); }
+  };
   $("loginTab").onclick = () => setAuthMode("login");
   $("signupTab").onclick = () => setAuthMode("signup");
   $("loginBtn").onclick = async () => {
@@ -1195,7 +1415,7 @@
       .order("created_at", { ascending: false }).limit(60);
     if (profileTarget?.id !== profile.id) return;
     $("profilePageGrid").innerHTML = (mine || []).map((post) =>
-      `<img loading="lazy" src="${esc(publicUrl(post.thumb_path || post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة العضو">`).join("")
+      `<img loading="lazy" decoding="async" src="${esc(publicUrl(post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة العضو">`).join("")
       || `<p class="muted">ما نشر صور بعد</p>`;
   }
   $("profileBackBtn").onclick = () => {
@@ -1230,8 +1450,9 @@
         .eq("id", me.id).select("*").single();
       if (error) throw error;
       myProfile = data; if (data.is_owner) owner = data;
-      openProfile(data, false);
-      toast("تغيّرت صورة الغلاف");
+      if ($("page-profile").classList.contains("active")) openProfile(data, false);
+      else renderAccount();
+      toast("تغيّرت البانر");
     } catch (error) { toast(error.message || "تعذر رفع الغلاف"); }
   };
   $("profilePageSaveBtn").onclick = async () => {
@@ -1288,8 +1509,33 @@
       result = await db.from("profiles").update({ avatar_url: publicUrl(path) })
         .eq("id", me.id).select("*").single();
       if (result.error) throw result.error;
-      myProfile = result.data; if (result.data.is_owner) { owner = result.data; renderOwner(); } toast("تغيّرت صورتك");
+      myProfile = result.data; if (result.data.is_owner) { owner = result.data; renderOwner(); }
+      renderAccount(); setAvatar($("profilePageAvatar"), result.data, "?");
+      toast("تغيّرت صورتك");
     } catch (error) { toast(error.message || "تعذر تغيير الصورة"); }
+  };
+
+  $("accountGrid").addEventListener("click", (event) => {
+    const img = event.target.closest("img[data-full]");
+    if (img) openViewer(img.dataset.full);
+  });
+  $("viewMyPageBtn").onclick = () => {
+    if (!myProfile) return;
+    if (!myProfile.username) {
+      toast("اختر اسم مستخدم أولًا عشان يصير لك رابط صفحة");
+      $("editAccountBox").classList.remove("hidden");
+      $("editAccountBtn").classList.add("open");
+      $("editAccountBtn").setAttribute("aria-expanded", "true");
+      $("usernameInput").focus();
+      return;
+    }
+    openProfile(myProfile);
+  };
+  $("editAccountBtn").onclick = () => {
+    const box = $("editAccountBox");
+    const open = box.classList.toggle("hidden") === false;
+    $("editAccountBtn").classList.toggle("open", open);
+    $("editAccountBtn").setAttribute("aria-expanded", String(open));
   };
 
   setAuthMode("login");
