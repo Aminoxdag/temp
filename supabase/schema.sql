@@ -541,3 +541,10 @@ drop trigger if exists profiles_guard_username on public.profiles;
 create trigger profiles_guard_username
   before insert or update of username on public.profiles
   for each row execute function public.guard_username();
+
+-- Admin panel (2026-12-29): owner can dismiss reports.
+grant delete on public.reports to authenticated;
+drop policy if exists "owner deletes reports" on public.reports;
+create policy "owner deletes reports" on public.reports
+  for delete to authenticated using (public.is_owner());
+notify pgrst, 'reload schema';

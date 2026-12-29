@@ -148,6 +148,8 @@
       $("accountSub").textContent = isOwner ? "صاحب الموقع • متصل الآن" : "مسجل دخولك";
       if ($("page-account").classList.contains("active")) loadAccountPhotos();
     }
+    $("adminToggleBtn").classList.toggle("hidden", !isOwner);
+    if (!isOwner) $("adminPanel").classList.add("hidden");
     $("loginCard").classList.toggle("hidden", permanent);
     $("ownerSettings").classList.toggle("hidden", !permanent);
     $("loginTitle").textContent = permanent
@@ -609,6 +611,32 @@
       } else {
         div.append(document.createTextNode(message.body || ""));
       }
+      if (myProfile?.is_owner) {
+        const actions = document.createElement("div");
+        actions.className = "gmsg-actions";
+        const del = document.createElement("button");
+        del.type = "button"; del.textContent = "حذف الرسالة";
+        del.onclick = async () => {
+          if (!armConfirm(del, "اضغط مرة ثانية للحذف")) return;
+          const { error } = await db.from("group_messages").delete().eq("id", message.id);
+          toast(error ? "تعذر حذف الرسالة" : "حُذفت الرسالة");
+          if (!error) loadGroup();
+        };
+        actions.appendChild(del);
+        if (!mine && !sender.is_owner) {
+          const ban = document.createElement("button");
+          ban.type = "button"; ban.textContent = "حظر المرسل";
+          ban.onclick = async () => {
+            if (!armConfirm(ban, "اضغط مرة ثانية للحظر")) return;
+            const { error } = await db.from("profiles").update({ is_blocked: true }).eq("id", message.sender_id);
+            if (!error) await db.from("posts").update({ status: "hidden" }).eq("author_id", message.sender_id);
+            toast(error ? "تعذر الحظر" : "تم حظر المرسل وإخفاء صوره");
+            if (!error) loadFeed();
+          };
+          actions.appendChild(ban);
+        }
+        bubble.appendChild(actions);
+      }
       const time = document.createElement("time");
       time.textContent = `${clock(message.created_at)}${message.sender_id === me.id && message.read_at ? " • تمت القراءة" : ""}`;
       div.appendChild(time);
@@ -828,6 +856,32 @@
       } else {
         bubble.append(document.createTextNode(message.body || ""));
       }
+      if (myProfile?.is_owner) {
+        const actions = document.createElement("div");
+        actions.className = "gmsg-actions";
+        const del = document.createElement("button");
+        del.type = "button"; del.textContent = "حذف الرسالة";
+        del.onclick = async () => {
+          if (!armConfirm(del, "اضغط مرة ثانية للحذف")) return;
+          const { error } = await db.from("group_messages").delete().eq("id", message.id);
+          toast(error ? "تعذر حذف الرسالة" : "حُذفت الرسالة");
+          if (!error) loadGroup();
+        };
+        actions.appendChild(del);
+        if (!mine && !sender.is_owner) {
+          const ban = document.createElement("button");
+          ban.type = "button"; ban.textContent = "حظر المرسل";
+          ban.onclick = async () => {
+            if (!armConfirm(ban, "اضغط مرة ثانية للحظر")) return;
+            const { error } = await db.from("profiles").update({ is_blocked: true }).eq("id", message.sender_id);
+            if (!error) await db.from("posts").update({ status: "hidden" }).eq("author_id", message.sender_id);
+            toast(error ? "تعذر الحظر" : "تم حظر المرسل وإخفاء صوره");
+            if (!error) loadFeed();
+          };
+          actions.appendChild(ban);
+        }
+        bubble.appendChild(actions);
+      }
       const time = document.createElement("time");
       time.textContent = clock(message.created_at);
       bubble.appendChild(time);
@@ -1010,6 +1064,114 @@
     else loadMessages();
   };
 
+
+  let adminMembersCache = [];
+  async function loadAdmin() {
+    if (!db || !myProfile?.is_owner) return;
+    const count = (table, build) => {
+      let q = db.from(table).select("id", { count: "exact", head: true });
+      if (build) q = build(q);
+      return q;
+    };
+    const [registered, guests, blocked, postsCount, groupCount, reportsCount, reports, members] = await Promise.all([
+      count("profiles", (q) => q.eq("is_guest", false)),
+      count("profiles", (q) => q.eq("is_guest", true)),
+      count("profiles", (q) => q.eq("is_blocked", true)),
+      count("posts", (q) => q.eq("status", "visible")),
+      count("group_messages"),
+      count("reports"),
+      db.from("reports").select("id,created_at,reason,post:posts(id,image_path,caption,author_id),reporter:profiles!reports_reporter_id_fkey(display_name,username)")
+        .order("created_at", { ascending: false }).limit(50),
+      db.from("profiles").select("id,display_name,username,avatar_url,is_owner,is_blocked,is_guest,last_seen,created_at")
+        .order("is_owner", { ascending: false }).order("is_guest").order("last_seen", { ascending: false, nullsFirst: false }).limit(200)
+    ]);
+    const stats = [
+      [registered.count ?? "—", "حساب مسجل"], [guests.count ?? "—", "هوية Guest"],
+      [postsCount.count ?? "—", "صورة ظاهرة"], [groupCount.count ?? "—", "رسالة في الشات العام"],
+      [reportsCount.count ?? "—", "بلاغ"], [blocked.count ?? "—", "محظور"]
+    ];
+    $("adminStats").innerHTML = stats.map(([n, label]) =>
+      `<div class="admin-stat"><b>${esc(n)}</b><span>${label}</span></div>`).join("");
+    const box = $("adminReports");
+    if (reports.error) box.innerHTML = `<p class="muted">تعذر تحميل البلاغات.</p>`;
+    else if (!reports.data?.length) box.innerHTML = `<p class="muted">لا توجد بلاغات. 🎉</p>`;
+    else {
+      box.innerHTML = "";
+      for (const report of reports.data) {
+        const row = document.createElement("div"); row.className = "admin-row";
+        const reporter = report.reporter?.display_name || "عضو";
+        row.innerHTML = `${report.post?.image_path ? `<img class="thumb" src="${esc(publicUrl(report.post.image_path))}" alt="">` : ""}
+          <span class="grow"><b>بلاغ من ${esc(reporter)}</b><small>${esc(report.post?.caption || "صورة مبلغ عنها")} • ${relTime(report.created_at)}</small></span>
+          <span class="admin-actions"></span>`;
+        const actions = row.querySelector(".admin-actions");
+        if (report.post?.id) {
+          const del = document.createElement("button");
+          del.className = "admin-mini danger"; del.type = "button"; del.textContent = "حذف الصورة";
+          del.onclick = async () => {
+            if (!armConfirm(del, "تأكيد الحذف؟")) return;
+            const { error } = await db.from("posts").delete().eq("id", report.post.id);
+            toast(error ? "تعذر حذف الصورة" : "حُذفت الصورة والبلاغ");
+            if (!error) { loadAdmin(); loadFeed(); }
+          };
+          actions.appendChild(del);
+        }
+        const dismiss = document.createElement("button");
+        dismiss.className = "admin-mini"; dismiss.type = "button"; dismiss.textContent = "تجاهل البلاغ";
+        dismiss.onclick = async () => {
+          const { error } = await db.from("reports").delete().eq("id", report.id);
+          toast(error ? "تعذر تجاهل البلاغ، صلاحية الحذف غير مفعلة بعد" : "تم تجاهل البلاغ");
+          if (!error) loadAdmin();
+        };
+        actions.appendChild(dismiss);
+        box.appendChild(row);
+      }
+    }
+    adminMembersCache = members.data || [];
+    renderAdminMembers();
+  }
+
+  function renderAdminMembers() {
+    const box = $("adminMembers");
+    const term = ($("adminSearch").value || "").trim().toLowerCase().replace(/^@/, "");
+    const list = adminMembersCache.filter((person) => !term
+      || (person.display_name || "").toLowerCase().includes(term)
+      || (person.username || "").toLowerCase().includes(term)).slice(0, 60);
+    if (!list.length) { box.innerHTML = `<p class="muted">لا نتائج.</p>`; return; }
+    box.innerHTML = "";
+    for (const person of list) {
+      const name = person.display_name || guestName(person.id);
+      const row = document.createElement("div"); row.className = "admin-row";
+      row.innerHTML = `<span class="post-avatar${person.is_owner ? " owner-ring" : ""}">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
+        <span class="grow"><b>${esc(name)}${person.is_owner ? ' <span class="owner-badge">Owner</span>' : ""}</b>
+        <small>${person.username ? "@" + esc(person.username) + " • " : ""}${person.is_guest ? "Guest" : "مسجل"}${person.is_blocked ? " • محظور" : ""}${onlineIds.has(person.id) ? " • متصل الآن" : person.last_seen ? " • آخر ظهور " + relTime(person.last_seen) : ""}</small></span>
+        <span class="admin-actions"></span>`;
+      const actions = row.querySelector(".admin-actions");
+      if (!person.is_owner) {
+        const ban = document.createElement("button");
+        ban.className = "admin-mini" + (person.is_blocked ? "" : " danger"); ban.type = "button";
+        ban.textContent = person.is_blocked ? "رفع الحظر" : "حظر";
+        ban.onclick = async () => {
+          if (!person.is_blocked && !armConfirm(ban, "تأكيد الحظر؟")) return;
+          const { error } = await db.from("profiles").update({ is_blocked: !person.is_blocked }).eq("id", person.id);
+          if (!error && !person.is_blocked) await db.from("posts").update({ status: "hidden" }).eq("author_id", person.id);
+          toast(error ? "تعذر تنفيذ الحظر" : person.is_blocked ? "رُفع الحظر" : "تم الحظر وإخفاء صوره");
+          if (!error) { loadAdmin(); loadFeed(); }
+        };
+        actions.appendChild(ban);
+        const purge = document.createElement("button");
+        purge.className = "admin-mini danger"; purge.type = "button"; purge.textContent = "حذف رسائله العامة";
+        purge.onclick = async () => {
+          if (!armConfirm(purge, "تأكيد حذف رسائله؟")) return;
+          const { error } = await db.from("group_messages").delete().eq("sender_id", person.id);
+          toast(error ? "تعذر حذف رسائله" : "حُذفت رسائله من الشات العام");
+          if (!error) { loadAdmin(); loadGroup(); }
+        };
+        actions.appendChild(purge);
+      }
+      box.appendChild(row);
+    }
+  }
+
   // Two-tap confirmation inside the page (native confirm dialogs are unreliable
   // in some mobile/automation browsers): first tap arms the button, second runs it.
   function armConfirm(btn, label) {
@@ -1088,6 +1250,19 @@
     }
   });
 
+  $("adminToggleBtn").onclick = () => {
+    const panel = $("adminPanel");
+    panel.classList.toggle("hidden");
+    if (!panel.classList.contains("hidden")) loadAdmin();
+  };
+  $("adminRefreshBtn").onclick = loadAdmin;
+  $("adminSearch").oninput = renderAdminMembers;
+  $("adminClearGroupBtn").onclick = async (event) => {
+    if (!armConfirm(event.currentTarget, "اضغط مرة ثانية لحذف كل الرسائل")) return;
+    const { error } = await db.from("group_messages").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+    toast(error ? "تعذر حذف رسائل الشات العام" : "حُذفت كل رسائل الشات العام");
+    if (!error) { loadAdmin(); loadGroup(); }
+  };
   $("loginTab").onclick = () => setAuthMode("login");
   $("signupTab").onclick = () => setAuthMode("signup");
   $("loginBtn").onclick = async () => {
