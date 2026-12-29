@@ -1066,6 +1066,7 @@
 
 
   let adminMembersCache = [];
+  let adminMemberFilter = "registered";
   async function loadAdmin() {
     if (!db || !myProfile?.is_owner) return;
     const count = (table, build) => {
@@ -1142,17 +1143,22 @@
   function renderAdminMembers() {
     const box = $("adminMembers");
     const term = ($("adminSearch").value || "").trim().toLowerCase().replace(/^@/, "");
-    const list = adminMembersCache.filter((person) => !term
+    const byFilter = adminMembersCache.filter((person) =>
+      adminMemberFilter === "all" ? true
+      : adminMemberFilter === "registered" ? !person.is_guest
+      : adminMemberFilter === "guest" ? person.is_guest
+      : person.is_blocked);
+    const list = byFilter.filter((person) => !term
       || (person.display_name || "").toLowerCase().includes(term)
-      || (person.username || "").toLowerCase().includes(term)).slice(0, 60);
+      || (person.username || "").toLowerCase().includes(term)).slice(0, 200);
     if (!list.length) { box.innerHTML = `<p class="muted">لا نتائج.</p>`; return; }
-    box.innerHTML = "";
+    box.innerHTML = `<p class="muted">عرض ${list.length} من ${byFilter.length}</p>`;
     for (const person of list) {
       const name = person.display_name || guestName(person.id);
       const row = document.createElement("div"); row.className = "admin-row";
       row.innerHTML = `<span class="post-avatar${person.is_owner ? " owner-ring" : ""}">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
         <span class="grow"><b>${esc(name)}${person.is_owner ? ' <span class="owner-badge">Owner</span>' : ""}</b>
-        <small>${person.username ? "@" + esc(person.username) + " • " : ""}${person.is_guest ? "Guest" : "مسجل"}${person.is_blocked ? " • محظور" : ""}${onlineIds.has(person.id) ? " • متصل الآن" : person.last_seen ? " • آخر ظهور " + relTime(person.last_seen) : ""}</small></span>
+        <small>${person.username ? "@" + esc(person.username) + " • " : ""}${person.is_guest ? "Guest" : "مسجل"}${person.is_blocked ? " • محظور" : ""}${onlineIds.has(person.id) ? " • متصل الآن" : person.last_seen ? " • آخر ظهور " + relTime(person.last_seen) : ""}${person.created_at ? " • انضم " + relTime(person.created_at) : ""}</small></span>
         <span class="admin-actions"></span>`;
       const actions = row.querySelector(".admin-actions");
       if (!person.is_owner) {
@@ -1266,6 +1272,11 @@
   };
   $("adminRefreshBtn").onclick = loadAdmin;
   $("adminSearch").oninput = renderAdminMembers;
+  document.querySelectorAll("[data-admin-filter]").forEach((btn) => btn.onclick = () => {
+    adminMemberFilter = btn.dataset.adminFilter;
+    document.querySelectorAll("[data-admin-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+    renderAdminMembers();
+  });
   $("adminClearGroupBtn").onclick = async (event) => {
     if (!armConfirm(event.currentTarget, "اضغط مرة ثانية لحذف كل الرسائل")) return;
     const { error } = await db.from("group_messages").delete().neq("id", "00000000-0000-0000-0000-000000000000");

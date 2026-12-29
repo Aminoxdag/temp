@@ -469,6 +469,12 @@
           <div class="admin-head"><h4>البلاغات</h4><button class="admin-mini" id="adminRefreshBtn" type="button">تحديث</button></div>
           <div id="adminReports"><p class="muted">جارٍ التحميل…</p></div>
           <div class="admin-head"><h4>الأعضاء والحظر</h4></div>
+          <div class="tabs" id="adminMemberTabs">
+            <button type="button" data-admin-filter="registered" class="active">المسجلون</button>
+            <button type="button" data-admin-filter="guest">Guest</button>
+            <button type="button" data-admin-filter="blocked">المحظورون</button>
+            <button type="button" data-admin-filter="all">الكل</button>
+          </div>
           <input class="field" id="adminSearch" placeholder="ابحث بالاسم أو @username">
           <div id="adminMembers" style="margin-top:10px"><p class="muted">جارٍ التحميل…</p></div>
           <div class="admin-head"><h4>إجراءات خطيرة</h4></div>
@@ -659,6 +665,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=36"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>
