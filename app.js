@@ -1156,10 +1156,11 @@
     for (const person of list) {
       const name = person.display_name || guestName(person.id);
       const row = document.createElement("div"); row.className = "admin-row";
-      row.innerHTML = `<span class="post-avatar${person.is_owner ? " owner-ring" : ""}">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
-        <span class="grow"><b>${esc(name)}${person.is_owner ? ' <span class="owner-badge">Owner</span>' : ""}</b>
+      row.innerHTML = `<span class="post-avatar admin-person${person.is_owner ? " owner-ring" : ""}" title="فتح صفحة حسابه">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
+        <span class="grow admin-person" title="فتح صفحة حسابه"><b>${esc(name)}${person.is_owner ? ' <span class="owner-badge">Owner</span>' : ""}</b>
         <small>${person.username ? "@" + esc(person.username) + " • " : ""}${person.is_guest ? "Guest" : "مسجل"}${person.is_blocked ? " • محظور" : ""}${onlineIds.has(person.id) ? " • متصل الآن" : person.last_seen ? " • آخر ظهور " + relTime(person.last_seen) : ""}${person.created_at ? " • انضم " + relTime(person.created_at) : ""}</small></span>
         <span class="admin-actions"></span>`;
+      row.querySelectorAll(".admin-person").forEach((el) => el.onclick = () => openProfile(person));
       const actions = row.querySelector(".admin-actions");
       if (!person.is_owner) {
         const ban = document.createElement("button");

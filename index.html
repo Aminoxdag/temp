@@ -235,13 +235,15 @@
     .admin-stat span{color:var(--muted);font-size:13px;font-weight:700}
     .admin-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 0 10px}
     .admin-head h4{margin:0;font-size:16px}
-    .admin-row{display:flex;gap:10px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:10px;margin-bottom:9px}
+    .admin-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:9px}
+    .admin-row .post-avatar{width:48px;height:48px;flex:0 0 auto;cursor:pointer}
+    .admin-row .admin-person{cursor:pointer}
     .admin-row img.thumb{width:54px;height:54px;object-fit:cover;border-radius:12px;flex:0 0 auto}
-    .admin-row .grow{min-width:0;flex:1}
+    .admin-row .grow{min-width:170px;flex:1 1 170px}
     .admin-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .admin-row small{display:block;color:var(--muted);line-height:1.5;word-break:break-word}
-    .admin-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
-    .admin-mini{min-height:40px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel3);color:var(--text);font-weight:800;cursor:pointer}
+    .admin-actions{display:flex;gap:7px;flex-wrap:wrap;flex:1 1 100%;justify-content:flex-start}
+    .admin-mini{min-height:42px;padding:0 14px;flex:1 1 auto;border-radius:12px;border:1px solid var(--line);background:var(--panel3);color:var(--text);font-weight:800;cursor:pointer}
     .admin-mini.danger{color:#ff7b72;border-color:#5b2320}
     .admin-mini.armed{background:#5b1612;color:#fff}
     .admin-danger{width:100%;min-height:52px;margin-top:8px}
@@ -665,6 +667,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=38"></script>
 </body>
 </html>
