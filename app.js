@@ -1080,7 +1080,7 @@
       count("posts", (q) => q.eq("status", "visible")),
       count("group_messages"),
       count("reports"),
-      db.from("reports").select("id,created_at,reason,post:posts(id,image_path,caption,author_id),reporter:profiles!reports_reporter_id_fkey(display_name,username)")
+      db.from("reports").select("id,created_at,reason,post:posts(id,image_path,caption,author_id,created_at,author:profiles!posts_author_id_fkey(display_name,username)),reporter:profiles!reports_reporter_id_fkey(display_name,username)")
         .order("created_at", { ascending: false }).limit(50),
       db.from("profiles").select("id,display_name,username,avatar_url,is_owner,is_blocked,is_guest,last_seen,created_at")
         .order("is_owner", { ascending: false }).order("is_guest").order("last_seen", { ascending: false, nullsFirst: false }).limit(200)
@@ -1100,9 +1100,18 @@
       for (const report of reports.data) {
         const row = document.createElement("div"); row.className = "admin-row";
         const reporter = report.reporter?.display_name || "عضو";
-        row.innerHTML = `${report.post?.image_path ? `<img class="thumb" src="${esc(publicUrl(report.post.image_path))}" alt="">` : ""}
-          <span class="grow"><b>بلاغ من ${esc(reporter)}</b><small>${esc(report.post?.caption || "صورة مبلغ عنها")} • ${relTime(report.created_at)}</small></span>
+        const reporterHandle = report.reporter?.username ? ` @${report.reporter.username}` : "";
+        const author = report.post?.author?.display_name || "عضو";
+        const authorHandle = report.post?.author?.username ? ` @${report.post.author.username}` : "";
+        row.innerHTML = `${report.post?.image_path ? `<img class="thumb" src="${esc(publicUrl(report.post.image_path))}" alt="الصورة المبلغ عنها" style="cursor:zoom-in">` : ""}
+          <span class="grow"><b>🚩 بلّغ: ${esc(reporter)}${esc(reporterHandle)}</b>
+          <small>على صورة: ${esc(author)}${esc(authorHandle)}</small>
+          <small>وصف الصورة: ${esc(report.post?.caption || "بدون وصف")}</small>
+          ${report.reason ? `<small>سبب البلاغ: ${esc(report.reason)}</small>` : ""}
+          <small>وقت البلاغ: ${relTime(report.created_at)}${report.post?.created_at ? ` • نُشرت الصورة ${relTime(report.post.created_at)}` : ""}</small></span>
           <span class="admin-actions"></span>`;
+        const thumb = row.querySelector("img.thumb");
+        if (thumb) thumb.onclick = () => openViewer(thumb.src);
         const actions = row.querySelector(".admin-actions");
         if (report.post?.id) {
           const del = document.createElement("button");
