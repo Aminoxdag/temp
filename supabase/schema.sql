@@ -548,3 +548,20 @@ drop policy if exists "owner deletes reports" on public.reports;
 create policy "owner deletes reports" on public.reports
   for delete to authenticated using (public.is_owner());
 notify pgrst, 'reload schema';
+
+-- is_guest must match the auth account type (2026-12-30): old guest
+-- profiles named "مستخدم" kept the default false and looked registered.
+create or replace function public.sync_profile_is_guest()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  select coalesce(is_anonymous, false) into new.is_guest
+  from auth.users where id = new.id;
+  return new;
+end $$;
+drop trigger if exists profiles_sync_is_guest on public.profiles;
+create trigger profiles_sync_is_guest
+  before insert on public.profiles
+  for each row execute function public.sync_profile_is_guest();
+update public.profiles p set is_guest = coalesce(u.is_anonymous, false)
+from auth.users u
+where u.id = p.id and p.is_guest is distinct from coalesce(u.is_anonymous, false);
