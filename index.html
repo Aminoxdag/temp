@@ -351,6 +351,12 @@
     .switch input:checked + i{background:#f5f0e6;border-color:#f5f0e6}
     .switch input:checked + i::after{transform:translateX(-24px);background:#000}
     .anon-author{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+
+    #page-photos .page-head{align-items:flex-start}
+    #page-photos .page-head h2{white-space:nowrap;font-size:22px}
+    #page-photos .page-head p{white-space:nowrap;font-size:13px}
+    #page-photos .small-btn{padding:10px 13px}
+    .anon-under{margin:0 0 14px}
   </style>
 </head>
 <body>
@@ -396,6 +402,10 @@
           <span class="plus"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
           انشر صورة
         </button>
+      </div>
+      <div class="anon-row anon-under">
+        <span><b>انشر كمجهول</b><span>ما يظهر اسمك ولا حسابك، ولا يقدر أحد يعرف مين نشر الصورة</span></span>
+        <label class="switch" aria-label="انشر كمجهول"><input type="checkbox" id="anonPublishMain"><i></i></label>
       </div>
       <section class="feed" id="feed" aria-live="polite">
         <div class="empty" id="feedEmpty">جارٍ تحميل الصور…</div>
@@ -723,6 +733,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=41p"></script>
+  <script src="app.js?v=42p"></script>
 </body>
 </html>

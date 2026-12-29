@@ -520,6 +520,7 @@
       closeSheet("publishSheet");
       $("captionInput").value = "";
       $("anonPublish").checked = false;
+      $("anonPublishMain").checked = false;
       selectedPublicFile = null;
       toast(compressedFallback
         ? "نُشرت الصورة، لكن حجمها الأصلي أكبر من حد الرفع فنُشرت بجودة عالية مضغوطة"
@@ -1028,6 +1029,8 @@
     if (file) sendPrivateImage(file);
   };
   $("confirmPublish").onclick = publishPublic;
+  $("anonPublishMain").onchange = (event) => { $("anonPublish").checked = event.target.checked; };
+  $("anonPublish").onchange = (event) => { $("anonPublishMain").checked = event.target.checked; };
   $("rulesBtn").onclick = () => $("rulesSheet").classList.add("show");
   $("rulesClose").onclick = () => $("rulesSheet").classList.remove("show");
   $("rulesSheet").addEventListener("click", (event) => {
