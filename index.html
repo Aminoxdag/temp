@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#08080b">
+  <meta name="theme-color" content="#000000">
   <title>kttatsa - مشهورات</title>
   <meta name="description" content="kttatsa - مشهورات | صور ودردشة جماعية ومحادثات خاصة">
   <meta property="og:type" content="website">
@@ -299,6 +299,47 @@
       .owner h1{font-size:29px}
       .send-hero{padding:26px 16px}
     }
+
+    /* OLED black + milky white buttons/icons + floating curved nav */
+    :root{
+      --bg:#000; --bg2:#000; --panel:#070707; --panel2:#0d0d0d; --panel3:#151515;
+      --text:#f7f3ea; --muted:#a8a29a; --line:#1f1f1f;
+      --accent:#f5f0e6; --accent2:#e8e0d0; --accent-text:#000;
+    }
+    body{background:#000}
+    .card,.post,.group-box,.member-card,.conversation,.admin-row{background:#070707;box-shadow:none}
+    .btn{background:#0d0d0d;border-color:#262626;color:#f7f3ea}
+    .btn.primary,.tabs button.active,.avatar-edit,.publish-btn{background:linear-gradient(145deg,#fffaf0,#e9e1d2);color:#000;border-color:transparent;box-shadow:0 10px 26px rgba(245,240,230,.14)}
+    .publish-btn .plus{background:#000;color:#f5f0e6}
+    .send-hero{background:#070707;border-color:#2a2a2a}
+    .send-hero .ring{background:linear-gradient(145deg,#fffaf0,#e9e1d2);color:#000;box-shadow:0 10px 26px rgba(245,240,230,.16)}
+    .send-hero span{color:#b8b0a2}
+    .avatar{background:#0d0d0d;border-color:#2a2a2a}
+    .post-avatar.owner-ring{border-color:#f5f0e6;box-shadow:0 0 0 2px rgba(245,240,230,.22)}
+    .owner-name{color:#f5f0e6!important}
+    .owner-badge{background:linear-gradient(145deg,#fffaf0,#e9e1d2);color:#000!important}
+    .icon-btn,.reaction-chip,.small-btn{background:#0d0d0d;border-color:#262626;color:#e8e2d6}
+    .reaction-chip.mine{border-color:#f5f0e6;background:rgba(245,240,230,.12)}
+    .reaction-chip.mine b{color:#f5f0e6}
+    .field,.username-wrap,.emoji-picker input,.tabs{background:#050505;border-color:#262626}
+    .field:focus{border-color:#f5f0e6}
+    .gmsg .bubble{background:#0d0d0d;border:1px solid #1f1f1f}
+    .gmsg.me .bubble{background:#171512;border-color:#33302a}
+    .conversation.unread{background:#0d0c0a;border-color:#f5f0e6}
+    .rules-btn{border-color:#f5f0e6;background:rgba(245,240,230,.08);color:#f5f0e6}
+    .back-btn,.gate-rules a{color:#f5f0e6}
+    .admin-btn{background:#0d0d0d;border-color:#f5f0e6;color:#f5f0e6}
+    .admin-stat b{color:#f5f0e6}
+    .sheet-card,.gate-card{background:#000!important;border-color:#262626!important}
+    .profile-cover,.account-cover{background:linear-gradient(160deg,#111,#000)}
+    .cover-edit{color:#f5f0e6}
+    .bottom-nav{inset-inline:14px;bottom:calc(12px + env(safe-area-inset-bottom));border:1px solid #2a2a2a;border-radius:30px;background:rgba(8,8,8,.94);backdrop-filter:blur(18px);padding:7px;box-shadow:0 18px 44px rgba(0,0,0,.8)}
+    .bottom-nav-inner{gap:4px}
+    .nav-item{border-radius:22px;padding:8px 2px 6px;color:#8f8a82;transition:background .18s,color .18s,transform .18s}
+    .nav-item.active{background:linear-gradient(145deg,#fffaf0,#e9e1d2);color:#000}
+    .nav-item.active::before{display:none}
+    .nav-item.has-unread{color:#f5f0e6}
+    .wrap{padding-bottom:122px}
   </style>
 </head>
 <body>
@@ -667,6 +708,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=38p"></script>
+  <script src="app.js?v=39p"></script>
 </body>
 </html>
