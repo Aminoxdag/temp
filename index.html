@@ -343,10 +343,42 @@
     .gate-card{background:linear-gradient(165deg,#1c130b,#0d0906)!important;border-color:#3a2817!important}
     .profile-cover,.account-cover{background:linear-gradient(160deg,#2b1a0c,#0d0906)}
     .member-card .post-avatar{border-radius:22px}
+
+    /* Gemini layout: top bar, horizontal owner card, pill actions */
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 16px}
+    .brand{display:flex;align-items:center;gap:10px}
+    .brand-mark{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-size:24px;font-weight:900;color:#ffe9c9;background:linear-gradient(145deg,#5a3717,#241407);border:1px solid #7a5026}
+    .brand b{display:block;font-size:20px;line-height:1.1}
+    .brand span{display:block;color:var(--muted);font-size:12px;letter-spacing:.6px}
+    .identity-pill{display:flex;align-items:center;gap:8px;background:#140e08;border:1px solid #332416;border-radius:999px;padding:6px 12px 6px 7px;font-weight:800;font-size:13px}
+    .identity-pill .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#5a3717,#241407);color:#ffe9c9;font-size:12px}
+    .owner{flex-direction:row;align-items:center;text-align:right;gap:16px;padding:20px;border:1px solid #3a2817;border-radius:28px;background:
+      radial-gradient(110% 150% at 100% 0%,rgba(201,138,75,.18),transparent 55%),
+      repeating-radial-gradient(120% 90% at 110% -20%,transparent 0 26px,rgba(201,138,75,.07) 27px 28px),
+      linear-gradient(155deg,#21150b,#0f0a05 75%);box-shadow:0 18px 42px rgba(0,0,0,.5)}
+    .owner .avatar{width:92px;height:92px;border-radius:26px;font-size:36px}
+    .owner-info{flex:1;min-width:0}
+    .owner h1{font-size:27px;margin:0;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+    .owner-handle{color:var(--muted);direction:ltr;text-align:right;font-size:15px;margin:3px 0 8px}
+    .send-hero{flex-direction:row;justify-content:center;padding:21px 18px;border-radius:22px;margin-top:16px;background:linear-gradient(135deg,#5a3717,#2a1808 75%);border-color:#7a5026}
+    .send-hero .ring{width:auto;height:auto;background:none;border:0;box-shadow:none;color:#ffe9c9}
+    .send-hero b{font-size:21px}
+    .send-hero span.sub{display:none}
+    .home-publish{width:100%;min-height:62px;border-radius:22px;margin-top:12px;font-size:18px}
+    .page-head{align-items:flex-start;flex-wrap:wrap}
+    .page-head h2{font-size:27px}
+    .post{border-radius:28px}
+    .post-meta{padding:15px 16px}
+    .group-box{border-radius:28px}
+    .member-card{border-radius:26px;padding:20px 8px 16px}
   </style>
 </head>
 <body>
   <main class="wrap">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">K</span><span><b>kttatsa</b><span>مشهورات</span></span></div>
+      <div class="identity-pill"><span id="topIdentity">زائر</span><span class="dot" id="topIdentityDot">G</span></div>
+    </header>
     <!-- Home -->
     <section class="page active" id="page-home">
       <div class="owner" aria-label="حساب صاحب الموقع">
@@ -354,8 +386,11 @@
           <div class="avatar" id="ownerAvatar">O</div>
           <span class="presence" id="ownerPresence"></span>
         </div>
-        <h1 id="ownerName">Ooi</h1>
-        <div class="status"><span class="dot" id="ownerDot"></span><span id="ownerStatus">جارٍ الاتصال…</span></div>
+        <div class="owner-info">
+          <h1><span id="ownerName">Ooi</span><span class="owner-badge">Owner</span></h1>
+          <div class="owner-handle">@kttatsa</div>
+          <div class="status"><span class="dot" id="ownerDot"></span><span id="ownerStatus">جارٍ الاتصال…</span></div>
+        </div>
       </div>
 
       <div class="setup" id="setupBox">
@@ -368,9 +403,10 @@
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.6"/><path d="M8.5 6l1.2-2h4.6L15.5 6"/></svg>
         </span>
         <b>ارسل صورة مشهورتك</b>
-        <span>اضغط هنا واختر صورة من جهازك،<br>توصلني وحدي وتفتح بيننا محادثة خاصة فورًا</span>
+        <span class="sub">اضغط هنا واختر صورة من جهازك، توصلني وحدي وتفتح بيننا محادثة خاصة فورًا</span>
       </button>
-      <p class="home-note">صورك الخاصة ما تظهر لأي أحد غيري.<br>والصور العامة تلقاها في صفحة «الصور» تحت.</p>
+      <button class="btn home-publish" id="homePublishBtn" type="button">نشر صورة عامة</button>
+      <p class="home-note">صورك الخاصة ما تظهر لأي أحد غيري، والصور العامة تلقاها في قسم «الصور».</p>
     </section>
 
     <!-- Public photos -->
@@ -711,6 +747,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js?v=39p"></script>
+  <script src="app.js?v=40p"></script>
 </body>
 </html>
