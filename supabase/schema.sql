@@ -565,3 +565,22 @@ create trigger profiles_sync_is_guest
 update public.profiles p set is_guest = coalesce(u.is_anonymous, false)
 from auth.users u
 where u.id = p.id and p.is_guest is distinct from coalesce(u.is_anonymous, false);
+
+-- Anonymous publishing (2026-12-30): author identity masked in feed view,
+-- direct posts reads hide anonymous rows from everyone but author/owner.
+alter table public.posts add column if not exists is_anonymous boolean not null default false;
+drop policy if exists "visible posts are readable" on public.posts;
+create policy "visible posts are readable" on public.posts for select to anon, authenticated
+using ((status = 'visible' and not is_anonymous) or author_id = auth.uid() or public.is_owner());
+create or replace view public.posts_feed as
+select p.id, p.image_path, p.thumb_path, p.caption, p.status, p.created_at, p.is_anonymous,
+  (p.author_id = auth.uid()) as is_mine,
+  case when p.is_anonymous and p.author_id <> auth.uid() and not public.is_owner() then null else p.author_id end as author_id,
+  case when p.is_anonymous and p.author_id <> auth.uid() and not public.is_owner() then null else pr.display_name end as author_display_name,
+  case when p.is_anonymous and p.author_id <> auth.uid() and not public.is_owner() then null else pr.avatar_url end as author_avatar_url,
+  case when p.is_anonymous and p.author_id <> auth.uid() and not public.is_owner() then false else coalesce(pr.is_owner,false) end as author_is_owner,
+  case when p.is_anonymous and p.author_id <> auth.uid() and not public.is_owner() then null else pr.username end as author_username
+from public.posts p left join public.profiles pr on pr.id = p.author_id
+where p.status = 'visible';
+grant select on public.posts_feed to anon, authenticated;
+notify pgrst, 'reload schema';

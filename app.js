@@ -189,16 +189,20 @@
 
   function postCard(post) {
     const author = post.author || {};
-    const name = author.display_name || guestName(post.author_id);
-    const mine = me && post.author_id === me.id;
+    const anonymous = Boolean(post.is_anonymous);
+    const name = anonymous && !post.is_mine && !myProfile?.is_owner ? "مجهول" : (author.display_name || guestName(post.author_id));
+    const mine = Boolean(post.is_mine) || (me && post.author_id === me.id);
     const canModerate = myProfile?.is_owner;
     return `<article class="post" data-post="${post.id}">
       <img class="main" loading="lazy" decoding="async" src="${esc(publicUrl(post.image_path))}" data-full="${esc(publicUrl(post.image_path))}" alt="صورة منشورة">
       <div class="post-meta">
-        <button class="author-link" data-author="${post.author_id}" type="button" aria-label="مراسلة ${esc(name)} خاصة">
+        ${anonymous && !mine && !canModerate ? `<span class="anon-author">
+          <span class="post-avatar">؟</span>
+          <span class="who"><b>مجهول</b><span>${relTime(post.created_at)}</span></span>
+        </span>` : `<button class="author-link" data-author="${post.author_id}" type="button" aria-label="فتح صفحة ${esc(name)}">
           <span class="post-avatar${author.is_owner ? " owner-ring" : ""}">${author.avatar_url ? `<img src="${esc(author.avatar_url)}" alt="">` : esc(name.slice(0, 1).toUpperCase())}</span>
-          <span class="who"><b>${author.is_owner ? `<span class="owner-name">${esc(name)}</span><span class="owner-badge">Owner</span>` : esc(name)}</b><span>${author.username ? `<span class="handle">@${esc(author.username)}</span> • ` : ""}${relTime(post.created_at)}</span></span>
-        </button>
+          <span class="who"><b>${author.is_owner ? `<span class="owner-name">${esc(name)}</span><span class="owner-badge">Owner</span>` : esc(name)}${anonymous ? ' <span class="owner-badge">مجهول للجميع</span>' : ""}</b><span>${author.username ? `<span class="handle">@${esc(author.username)}</span> • ` : ""}${relTime(post.created_at)}</span></span>
+        </button>`}
         ${canModerate && !mine ? `<button class="icon-btn danger" data-block="${post.author_id}" title="حظر الناشر" aria-label="حظر الناشر">${ICONS.ban}</button>` : ""}
         ${mine || canModerate ? `<button class="icon-btn danger" data-delete-mine="${post.id}" title="حذف الصورة" aria-label="حذف الصورة">${ICONS.trash}</button>` : ""}
         ${!mine ? `<button class="icon-btn" data-report="${post.id}" title="إبلاغ" aria-label="إبلاغ">${ICONS.flag}</button>` : ""}
@@ -264,9 +268,8 @@
   async function loadFeed() {
     if (!db) return renderFeed();
     const { data, error } = await db
-      .from("posts")
-      .select("*,author:profiles!posts_author_id_fkey(display_name,avatar_url,is_owner,username)")
-      .eq("status", "visible")
+      .from("posts_feed")
+      .select("*")
       .order("created_at", { ascending: false })
       .limit(30);
     if (error) {
@@ -274,7 +277,10 @@
       $("feed").innerHTML = `<div class="empty">تعذر تحميل الصور حاليًا.</div>`;
       return;
     }
-    posts = data || [];
+    posts = (data || []).map((post) => ({ ...post, author: {
+      display_name: post.author_display_name, avatar_url: post.author_avatar_url,
+      is_owner: post.author_is_owner, username: post.author_username
+    } }));
     if (posts.length) {
       const { data: reactionData } = await db.from("reactions")
         .select("post_id,user_id,emoji")
@@ -507,11 +513,13 @@
         author_id: me.id,
         image_path: imagePath,
         thumb_path: thumbPath,
-        caption: $("captionInput").value.trim() || null
+        caption: $("captionInput").value.trim() || null,
+        is_anonymous: $("anonPublish").checked
       });
       if (result.error) throw result.error;
       closeSheet("publishSheet");
       $("captionInput").value = "";
+      $("anonPublish").checked = false;
       selectedPublicFile = null;
       toast(compressedFallback
         ? "نُشرت الصورة، لكن حجمها الأصلي أكبر من حد الرفع فنُشرت بجودة عالية مضغوطة"
